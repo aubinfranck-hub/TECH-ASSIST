@@ -1,13 +1,13 @@
 {
   "windows": {
-    "version": "1.5.4",
-    "sha256": "9661a978cf138453dfffd6db3140fd5a8775a66c98bc676d247db576388673e0",
+    "version": "1.5.5",
+    "sha256": "24102101febd3cecd44a31b015c36221bb21bd5369a580435252b43353888cd9",
     "filename": "rustdesk-windows.exe"
   },
   "android": {
-    "version": "1.5.4",
-    "sha256": "e127579c910535d612d439b637444eeaa7c422fd63064b33b62568fbb1384407",
+    "version": "1.5.5",
+    "sha256": "44070174170b24618cb8539355173fa2e5bb158835a408a751ac52c58baea67f",
     "filename": "rustdesk-android.apk"
   },
-  "publishedAt": "2026-12-07T18:44:49Z"
+  "publishedAt": "2026-12-15T00:54:46Z"
 }
