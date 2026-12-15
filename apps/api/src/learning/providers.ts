@@ -47,7 +47,7 @@ function safeModel(value: string | undefined, fallback: string): string {
 }
 
 export function modelFor(provider: ProviderName, env: Env = process.env): string {
-  if (provider === 'deepseek') return safeModel(env.DEEPSEEK_MODEL, 'deepseek-chat');
+  if (provider === 'deepseek') return safeModel(env.DEEPSEEK_MODEL, env.TECHASSIST_LOCAL === '1' ? 'deepseek-flash' : 'deepseek-chat');
   if (provider === 'gemini') return safeModel(env.LEARNING_GEMINI_MODEL ?? env.GEMINI_MODEL, 'gemini-2.5-flash');
   return safeModel(env.ANTHROPIC_MODEL, 'claude-sonnet-5-5');
 }
@@ -66,11 +66,13 @@ function chainFrom(order: string | undefined, env: Env): ProviderName[] {
 
 /** Fournisseurs à essayer pour rédiger des fiches (apprentissage), dans l'ordre, parmi ceux qui ont une clé. */
 export function providerChain(env: Env = process.env): ProviderName[] {
+  if (env.TECHASSIST_LOCAL === '1') return chainFrom('deepseek', env);
   return chainFrom(env.LEARNING_PROVIDERS, env);
 }
 
 /** Fournisseurs à essayer pour le chat avec le client (variable CHAT_PROVIDERS, défaut : deepseek, gemini, claude). */
 export function chatChain(env: Env = process.env): ProviderName[] {
+  if (env.TECHASSIST_LOCAL === '1') return chainFrom('deepseek', env);
   return chainFrom(env.CHAT_PROVIDERS, env);
 }
 
@@ -99,6 +101,7 @@ export async function callProvider(provider: ProviderName, req: ProviderRequest,
         signal: controller.signal,
         body: JSON.stringify({
           model,
+          ...(env.TECHASSIST_LOCAL === '1' ? { thinking: { type: 'disabled' } } : {}),
           messages: [
             { role: 'system', content: req.system },
             { role: 'user', content: req.user },

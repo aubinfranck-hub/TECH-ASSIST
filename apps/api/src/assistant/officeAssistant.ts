@@ -166,7 +166,10 @@ async function askDeepseek(message: string, history: ChatTurn[], options: AskOpt
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       signal: controller.signal,
-      body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, ...asMessages(history, message)], temperature: 0.3, max_tokens: options.lesson ? 2500 : 1500 }),
+      body: JSON.stringify({ model,
+        ...(env.TECHASSIST_LOCAL === '1' ? { thinking: { type: 'disabled' } } : {}),
+        messages: [{ role: 'system', content: system }, ...asMessages(env.TECHASSIST_LOCAL === '1' ? history.slice(-4).map(t => ({ role: t.role, text: t.text.slice(0, 500) })) : history, message)],
+        temperature: 0.3, max_tokens: options.lesson ? 2500 : env.TECHASSIST_LOCAL === '1' ? 650 : 1500 }),
     });
     if (!response.ok) throw new AssistantUnavailableError(`DeepSeek a répondu ${response.status}`);
     const data = (await response.json()) as { choices?: { finish_reason?: string; message?: { content?: string } }[] };

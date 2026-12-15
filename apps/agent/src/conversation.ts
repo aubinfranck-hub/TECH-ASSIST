@@ -1,3 +1,4 @@
+import { localMode } from './localMedia.js';
 import { runSkill, type Outcome } from './agent.js';
 import type { Assistant, ChatTurn } from './assistant.js';
 import { CONSENT_NO, CONSENT_TEXT, CONSENT_YES, withStandingConsent } from './consent.js';
@@ -545,7 +546,7 @@ export async function converse(deps: ConversationDeps): Promise<ConversationResu
     }
     // Capture d'écran : jointe avant (bouton 📎 de la page) ou demandée quand le client dit qu'il est bloqué sur un écran.
     let image = ui.takeAttachment?.() ?? undefined;
-    if (!image && ui.takeAttachment && /capture|ecran|bloque/.test(question.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase())) {
+    if (!localMode() && !image && ui.takeAttachment && /capture|ecran|bloque/.test(question.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase())) {
       const answered = await ui.ask("Pour que je voie votre écran, joignez une capture avec le bouton « 📎 » sous la zone de réponse, puis écrivez « ok ». Écrivez « sans » pour continuer sans capture.");
       if (answered !== null) image = ui.takeAttachment() ?? undefined;
     }

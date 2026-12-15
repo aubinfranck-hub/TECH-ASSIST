@@ -1,3 +1,4 @@
+import { localMode } from './localMedia.js';
 /** Un tour de conversation, transmis à l'assistant pour qu'il garde le fil. */
 export interface ChatTurn {
   role: 'user' | 'assistant';
@@ -54,13 +55,14 @@ export class HttpAssistant implements Assistant {
   ) {}
 
   async answer(message: string, history: ChatTurn[], options: AnswerOptions = {}): Promise<AssistantReply> {
+    if (localMode() && options.image) return { available: false };
     try {
       const res = await this.fetchImpl(`${this.apiBase.replace(/\/$/, '')}/api/app/sessions/${this.sessionId}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token}` },
         body: JSON.stringify({
           message: message.slice(0, 1000),
-          history: history.slice(-8),
+          history: localMode() ? history.slice(-4).map(t => ({ role: t.role, text: t.text.slice(0, 500) })) : history.slice(-8),
           ...(options.lesson ? { lesson: options.lesson } : {}),
           ...(options.topic ? { topic: options.topic.slice(0, 200) } : {}),
           ...(options.image && options.image.data.length <= MAX_ATTACHMENT_CHARS ? { image: options.image } : {}),

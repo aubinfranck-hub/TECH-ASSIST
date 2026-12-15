@@ -1,3 +1,4 @@
+import { describe, localMode, speakLocal, transcribe } from './localMedia.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -505,7 +506,7 @@ export class ChatUi implements ConversationUi {
         'Content-Type': 'text/html; charset=utf-8',
         'Content-Security-Policy': `default-src 'none'; img-src 'self'; media-src data:; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
       });
-      res.end(PAGE.replaceAll('__NONCE__', nonce).replaceAll('__TOKEN__', encodeURIComponent(this.token)));
+      res.end(PAGE.replace('__LOCAL__', String(localMode())).replaceAll('__NONCE__', nonce).replaceAll('__TOKEN__', encodeURIComponent(this.token)));
       return;
     }
 
@@ -547,7 +548,7 @@ export class ChatUi implements ConversationUi {
       return;
     }
 
-    if (req.method === 'POST' && (url.pathname === '/reply' || url.pathname === '/handoff' || url.pathname === '/attach' || url.pathname === '/speak')) {
+    if (req.method === 'POST' && (url.pathname === '/reply' || url.pathname === '/handoff' || url.pathname === '/attach' || url.pathname === '/speak' || url.pathname === '/dictate' || url.pathname === '/extract')) {
       const origin = req.headers.origin;
       if (origin !== undefined && origin !== `http://127.0.0.1:${this.port}` && origin !== `http://localhost:${this.port}`) {
         res.writeHead(403).end();
@@ -557,7 +558,7 @@ export class ChatUi implements ConversationUi {
         res.writeHead(415).end();
         return;
       }
-      const maxBody = url.pathname === '/attach' ? MAX_ATTACH_BODY : MAX_BODY;
+      const maxBody = ['/attach', '/dictate', '/extract'].includes(url.pathname) ? MAX_ATTACH_BODY : MAX_BODY;
       let body = '';
       let tooLarge = false;
       req.on('data', (chunk: Buffer) => {
@@ -574,6 +575,21 @@ export class ChatUi implements ConversationUi {
           res.writeHead(204).end();
           return;
         }
+        if (url.pathname === '/dictate' || url.pathname === '/extract') {
+          if (!localMode() || this.closed || this.handoff) return void res.writeHead(403).end();
+          try {
+            const data = JSON.parse(body);
+            const image = validAttachment(data);
+            const task = url.pathname === '/dictate' ? transcribe(data?.pcm) : image ? describe(image) : null;
+            if (!task) return void res.writeHead(400).end();
+            task.then(text => {
+              if (!text || this.closed || this.handoff) return void res.writeHead(422).end();
+              res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+                .end(JSON.stringify({ text: text.replace(/\s+/g, ' ').slice(0, 1001) }));
+            }, () => res.writeHead(503).end());
+          } catch { res.writeHead(400).end(); }
+          return;
+        }
         if (url.pathname === '/speak') {
           let text = '';
           try {
@@ -582,7 +598,7 @@ export class ChatUi implements ConversationUi {
           } catch {
             return void res.writeHead(400).end();
           }
-          const speaker = this.speaker;
+          const speaker = localMode() ? speakLocal : this.speaker;
           if (!speaker || !text.trim()) return void res.writeHead(503).end();
           speaker(text).then(
             (out) => {
@@ -594,6 +610,7 @@ export class ChatUi implements ConversationUi {
           return;
         }
         if (url.pathname === '/attach') {
+          if (localMode()) return void res.writeHead(403).end();
           try {
             const valid = this.closed || this.handoff ? null : validAttachment(JSON.parse(body));
             if (!valid) return void res.writeHead(400).end();
@@ -903,6 +920,7 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
 </div>
 <script nonce="__NONCE__">
 (function () {
+  var localOnly = __LOCAL__;
   var token = new URLSearchParams(location.search).get('t') || '';
   var log = document.getElementById('log');
   var controls = document.getElementById('controls');
@@ -1073,7 +1091,7 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
   }
   function bestFrenchVoice() {
     var best = null, bs = -999;
-    (window.speechSynthesis ? window.speechSynthesis.getVoices() : []).forEach(function (v) { var sc = voiceScore(v); if (sc > bs) { bs = sc; best = v; } });
+    (window.speechSynthesis ? window.speechSynthesis.getVoices() : []).forEach(function (v) { if (localOnly && (!v.localService || !/^fr/i.test(v.lang))) return; var sc = voiceScore(v); if (sc > bs) { bs = sc; best = v; } });
     return bs > -1000 ? best : null;
   }
   function speakButton(text) {
@@ -1089,6 +1107,7 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
         .catch(function () {
           if (window.speechSynthesis) {
             var u = new SpeechSynthesisUtterance(text.slice(0, 900)); var v = bestFrenchVoice();
+            if (localOnly && !v) { btn.title = 'Installez Piper ou une voix française locale'; return; }
             u.lang = v ? v.lang : 'fr-FR'; if (v) u.voice = v; u.rate = 0.98;
             window.speechSynthesis.speak(u);
           }
@@ -1166,7 +1185,7 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
   }
   function reply(id, value) { post('/reply', { id: id, value: value }); }
   /* Réduit la capture (1280 px, JPEG) dans le navigateur, puis l'envoie à l'agent local. */
-  function sendImage(f, note) {
+  function sendImage(f, note, input) {
     if (!window.createImageBitmap) { note.textContent = "Ce navigateur ne peut pas joindre de capture."; return; }
     createImageBitmap(f).then(function (bmp) {
       var scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
@@ -1177,6 +1196,11 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
         var r = new FileReader();
         r.onload = function () {
           var data = String(r.result).split(',')[1] || '';
+          if (localOnly) {
+            draft('/extract', {mime:'image/jpeg', data:data}, input, function (msg) { note.textContent = msg; })
+              .catch(function () { note.textContent = 'Lecture locale impossible. Recopiez le code erreur.'; });
+            return;
+          }
           post('/attach', { mime: 'image/jpeg', data: data }).then(function (res) { note.textContent = res.ok ? 'Capture jointe : elle sera envoyée avec votre prochain message.' : 'Capture refusée (trop lourde ?).'; });
         };
         r.readAsDataURL(blob);
@@ -1223,7 +1247,69 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
     'no-speech': "Je n'ai rien entendu. Parlez plus près du micro, ou vérifiez le micro choisi dans Windows (Paramètres > Système > Son > Entrée).",
     'network': "La dictée a besoin d'Internet et n'a pas pu joindre le service de reconnaissance vocale. Vous pouvez aussi écrire votre message."
   };
+  function localMic(input, say) {
+    var btn = el('button', 'mic', '🎤'); btn.type = 'button';
+    btn.title = 'Dicter sur ce PC (20 secondes maximum)';
+    btn.setAttribute('aria-label', btn.title);
+    var finish;
+    btn.onclick = async function () {
+      if (finish) return finish();
+      btn.disabled = true;
+      var stream, timer, observer, recorder;
+      function release() {
+        clearTimeout(timer);
+        if (observer) observer.disconnect();
+        if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+        btn.classList.remove('on'); finish = null;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({audio:true});
+        if (!btn.isConnected) { release(); return; }
+        var pieces = [];
+        recorder = new MediaRecorder(stream);
+        recorder.ondataavailable = function (e) { pieces.push(e.data); };
+        recorder.onstop = async function () {
+          release();
+          try {
+            if (!btn.isConnected) return;
+            var data = await new Blob(pieces).arrayBuffer();
+            var audio = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(data);
+            var samples = audio.getChannelData(0).subarray(0, 320000);
+            var view = new DataView(new ArrayBuffer(samples.length * 2));
+            samples.forEach(function (x, i) { view.setInt16(i * 2, Math.max(-1, Math.min(1, x)) * 32767, true); });
+            var raw = '', bytes = new Uint8Array(view.buffer);
+            for (var i=0; i<bytes.length; i+=8192) raw += String.fromCharCode.apply(null, bytes.subarray(i,i+8192));
+            await draft('/dictate', {pcm:btoa(raw)}, input, say);
+          } catch (_) { say('Dictée locale indisponible. Vérifiez Whisper et le micro.'); }
+          finally { btn.disabled = false; }
+        };
+        finish = function () {
+          btn.disabled = true;
+          if (recorder.state !== 'inactive') recorder.stop();
+          release();
+        };
+        recorder.start();
+        timer = setTimeout(finish, 20000);
+        observer = new MutationObserver(function () { if (!btn.isConnected && finish) finish(); });
+        observer.observe(controls, {childList:true, subtree:true});
+        btn.classList.add('on'); btn.disabled = false;
+        say('Dictée locale en cours. Cliquez à nouveau pour terminer.');
+      } catch (_) { release(); btn.disabled = false; say('Micro indisponible. Vérifiez les autorisations.'); }
+    };
+    return btn;
+  }
+  async function draft(path, body, input, say) {
+    say('Traitement sur ce PC…');
+    var res = await post(path, body);
+    if (!res.ok) throw Error('local');
+    var out = await res.json();
+    if (!input.isConnected) return;
+    var text = (input.value + ' ' + out.text).trim();
+    input.value = text.slice(0, 1000); input.focus();
+    say((text.length > 1000 ? 'Extrait tronqué. ' : '') + 'Relisez et retirez les données privées avant envoi du texte au serveur.');
+  }
   function micButton(input, say) {
+    if (localOnly) return localMic(input, say);
     var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Rec) return null;
     var btn = el('button', 'mic', '🎤'); btn.type = 'button';
@@ -1273,10 +1359,10 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
     }
     form.appendChild(sendButton());
     var attach = el('div', 'attach');
-    var pick = el('button', ''); pick.type = 'button'; pick.appendChild(icon('clip')); pick.appendChild(el('span', '', "Joindre une capture d'écran"));
+    var pick = el('button', ''); pick.type = 'button'; pick.appendChild(icon('clip')); pick.appendChild(el('span', '', localOnly ? "Lire une capture sur ce PC" : "Joindre une capture d'écran"));
     var file = el('input'); file.type = 'file'; file.accept = 'image/png,image/jpeg'; file.style.display = 'none';
     pick.onclick = function () { file.click(); };
-    file.onchange = function () { if (file.files && file.files[0]) sendImage(file.files[0], note); };
+    file.onchange = function () { if (file.files && file.files[0]) sendImage(file.files[0], note, input); };
     var note = el('span', '', "Masquez d'abord les mots de passe et les données personnelles.");
     attach.appendChild(pick); attach.appendChild(file); attach.appendChild(note);
     if (!CODE_PROMPT.test(ev.text)) form.appendChild(attach);

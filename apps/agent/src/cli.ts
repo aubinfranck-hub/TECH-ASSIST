@@ -1,3 +1,4 @@
+import { localMode } from './localMedia.js';
 import { spawn } from 'node:child_process';
 import { hostname } from 'node:os';
 import { createInterface } from 'node:readline/promises';
@@ -66,6 +67,8 @@ function openBrowser(url: string) {
 }
 
 async function main() {
+  if (flag('local-media')) process.env.TECHASSIST_LOCAL = '1';
+  if (localMode() && !flag('local-media')) process.argv.push('--local-media');
   if (process.platform !== 'win32') {
     console.error("Cet agent fonctionne uniquement sous Windows pour l'instant.");
     process.exit(2);
@@ -128,12 +131,13 @@ async function main() {
   }
 
   const chat = await ChatUi.start();
+  if (localMode()) chat.info('Mode local actif. La voix et les images restent sur ce PC. Seul le texte relu est soumis au chat. Les rapports de diagnostic habituels restent actifs.');
   chat.showVersion(
     AGENT_VERSION,
     update.status === 'current' ? 'à jour' : update.status === 'failed' ? `mise à jour échouée : ${update.reason}` : update.status === 'skipped' ? `mise à jour non vérifiée : ${update.reason}` : undefined,
   );
   if (update.status === 'failed') chat.info(`Une nouvelle version de Tech Assist existe mais elle n'a pas pu s'installer (${update.reason}). Téléchargez-la de nouveau sur le site : le fichier se met ensuite à jour tout seul.`);
-  if (online) chat.speaker = makeSpeaker(apiBase!, token!);
+  if (online && !localMode()) chat.speaker = makeSpeaker(apiBase!, token!);
   console.log(`Ouverture de l'assistant dans votre navigateur : ${chat.url}`);
   if (!flag('no-browser')) openBrowser(chat.url);
 
@@ -170,7 +174,7 @@ async function main() {
       conversationReporter = new CompositeReporter([new ConsoleReporter(), new HttpReporter(base, started.token, started.sessionId, fetch, human)]);
       conversationAssistant = new HttpAssistant(base, started.token, started.sessionId);
       conversationKnowledge = new HttpKnowledge(base, started.token, started.sessionId);
-      chat.speaker = makeSpeaker(base, started.token);
+      if (!localMode()) chat.speaker = makeSpeaker(base, started.token);
       if (started.code) {
         chat.showHelpCode(started.code);
         chat.info(`Votre numéro d'aide est le ${started.code.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')} (affiché en haut de la fenêtre). Si un technicien doit se connecter, donnez-lui ce numéro.`);
