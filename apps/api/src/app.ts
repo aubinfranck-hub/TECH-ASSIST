@@ -5,6 +5,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 
+import { createAction1Router } from './routes/action1Inventory.js';
 import { adminRouter } from './routes/admin.js';
 import { appRouter } from './routes/app.js';
 import { companyRouter } from './routes/company.js';
@@ -109,6 +110,7 @@ export function createApp() {
   app.use('/api/auth', technicianAuthRouter);
   app.use('/api/auth', companyAuthRouter);
   app.use('/api', leadsRouter);
+  app.use('/api/admin/action1', createAction1Router());
   app.use('/api/admin/knowledge', knowledgeAdminRouter);
   app.use('/api/admin', adminPartnersRouter);
   app.use('/api/admin', adminRouter);
