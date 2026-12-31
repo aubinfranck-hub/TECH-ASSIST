@@ -8,11 +8,11 @@ const jpeg = Buffer.from([255,216,255,224,255,217]).toString('base64');
 const valid = {image:jpeg,mimeType:'image/jpeg',question:'Quel menu ?',consent:true};
 
 describe('Pilote tablette, guide IA sans action',()=>{
-  const old=process.env.GEMINI_API_KEY;
-  beforeEach(()=>{process.env.GEMINI_API_KEY='fake-key';});
-  afterEach(()=>{if(old===undefined) delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=old;});
+  const old=process.env.TABLET_QWEN_API_KEY;
+  beforeEach(()=>{process.env.TABLET_QWEN_API_KEY='fake-key';});
+  afterEach(()=>{if(old===undefined) delete process.env.TABLET_QWEN_API_KEY;else process.env.TABLET_QWEN_API_KEY=old;});
   function setup(){
-    const guide=vi.fn(async()=>({text:'Sélectionner le menu visible Paramètres.',model:'mock'}));
+    const guide=vi.fn(async()=>'Sélectionner le menu visible Paramètres.');
     const app=express().use(express.json()).use('/api/admin/tablet-guide',createTabletGuideRouter(guide));
     const token=(role:'admin'|'technician'|'partner')=>signAuthToken({role,sub:'test-'+role,username:'test'});
     const post=(body:unknown,role:'admin'|'technician'|'partner'='admin')=>request(app).post('/api/admin/tablet-guide').set('Authorization','Bearer '+token(role)).send(body as object);
@@ -35,10 +35,10 @@ describe('Pilote tablette, guide IA sans action',()=>{
     expect(r.status).toBe(200); expect(r.headers['cache-control']).toBe('no-store');
     expect(r.body).toEqual({reply:'Sélectionner le menu visible Paramètres.'});
     expect(s.guide).toHaveBeenCalledTimes(1);
-    expect(s.guide).toHaveBeenCalledWith('Quel menu ?',[],expect.objectContaining({context:TABLET_GUIDE_PROMPT,image:{mime:'image/jpeg',data:jpeg}}));
+    expect(s.guide).toHaveBeenCalledWith(valid,TABLET_GUIDE_PROMPT);
   });
-  it('pas d’appel sans Gemini',async()=>{
-    delete process.env.GEMINI_API_KEY;
+  it('pas d’appel sans Qwen',async()=>{
+    delete process.env.TABLET_QWEN_API_KEY;
     const s=setup(); expect((await s.post(valid)).status).toBe(503); expect(s.guide).not.toHaveBeenCalled();
   });
   it('rejette longueur, signature incomplète et mauvaise valeur',()=>{
