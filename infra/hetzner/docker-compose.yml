@@ -26,6 +26,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       SESSION_SECRETS_KEY: ${SESSION_SECRETS_KEY:?SESSION_SECRETS_KEY is required}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      TABLET_QWEN_API_KEY: ${TABLET_QWEN_API_KEY:-}
+      TABLET_QWEN_BASE_URL: ${TABLET_QWEN_BASE_URL:-https://dashscope-intl.aliyuncs.com/compatible-mode/v1}
       RUSTDESK_ID_SERVER: ${RUSTDESK_ID_SERVER:-remote.techassist.ci}
       RUSTDESK_RELAY_SERVER: ${RUSTDESK_RELAY_SERVER:-remote.techassist.ci}
       RUSTDESK_PUBLIC_KEY: ${RUSTDESK_PUBLIC_KEY:-}

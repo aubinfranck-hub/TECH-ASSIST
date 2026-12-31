@@ -5,6 +5,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 
+import { createTabletGuideRouter } from './routes/tabletGuide.js';
 import { adminRouter } from './routes/admin.js';
 import { appRouter } from './routes/app.js';
 import { companyRouter } from './routes/company.js';
@@ -50,6 +51,7 @@ export function createApp() {
     }),
   );
   // Seule la route de chat accepte une capture d'écran jointe (réduite par l'agent, 800 000 caractères au plus en base64).
+  app.use('/api/admin/tablet-guide', express.json({ limit: '500kb' }));
   app.use('/api/app/sessions/:id/chat', express.json({ limit: '1mb' }));
   app.use('/api/sessions/:id/chat', express.json({ limit: '1mb' }));
   // Corps brut conservé : la signature du prestataire de paiement se vérifie sur les octets exacts reçus.
@@ -109,6 +111,7 @@ export function createApp() {
   app.use('/api/auth', technicianAuthRouter);
   app.use('/api/auth', companyAuthRouter);
   app.use('/api', leadsRouter);
+  app.use('/api/admin/tablet-guide', createTabletGuideRouter());
   app.use('/api/admin/knowledge', knowledgeAdminRouter);
   app.use('/api/admin', adminPartnersRouter);
   app.use('/api/admin', adminRouter);
