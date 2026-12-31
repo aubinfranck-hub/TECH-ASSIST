@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Action1Inventory } from '../components/Action1Inventory.js';
 import { AdminOverview } from '../components/AdminOverview.js';
 import { AdminLearningPanel } from '../components/AdminLearningPanel.js';
 import { AdminPartnersPanel } from '../components/AdminPartnersPanel.js';
@@ -6,7 +7,7 @@ import { CreateCompanyForm } from '../components/CreateCompanyForm.js';
 import { TechnicianLoginForm } from '../components/TechnicianLoginForm.js';
 import { api, ApiError, type PricingPlan } from '../lib/api.js';
 
-type View = 'overview' | 'crm' | 'companies' | 'technicians' | 'billing' | 'ai' | 'audit';
+type View = 'overview' | 'crm' | 'companies' | 'technicians' | 'billing' | 'ai' | 'audit' | 'action1';
 
 interface Company { id:string; name:string; phone:string; subscription_status:string; plan_name:string|null; assigned_technician_name:string|null; created_at:string; }
 interface Application { id:string; full_name:string; phone:string; skills:string|null; status:string; created_at:string; }
@@ -17,6 +18,7 @@ const nav: {id:View; label:string; icon:string}[] = [
   {id:'overview',label:'Vue d’ensemble',icon:'▦'},
   {id:'crm',label:'CRM & prospects',icon:'◉'},
   {id:'companies',label:'Entreprises',icon:'▣'},
+  {id:'action1',label:'Parc clients',icon:'▤'},
   {id:'technicians',label:'Techniciens',icon:'♙'},
   {id:'billing',label:'Facturation',icon:'₣'},
   {id:'ai',label:'IA & connaissances',icon:'✦'},
@@ -96,6 +98,7 @@ export function AdminPage() {
         <div className="mx-auto max-w-[1500px] space-y-7 px-5 py-7 sm:px-8 lg:px-10">
           {error&&<div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">{error}</div>}
 
+          {view==='action1'&&<Action1Inventory/>}
           {view==='overview'&&<><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             {[['Entreprises',companies.length],['Abonnements actifs',activeCompanies],['Prospects ouverts',openLeads],['Candidatures',applications.length],['Journal',auditLogs.length]].map(([l,v])=><div key={String(l)} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p className="text-xs font-bold text-slate-500">{l}</p><p className="mt-2 font-display text-3xl font-black">{v}</p><p className="mt-1 text-xs text-slate-400">données actuelles</p></div>)}
           </div><AdminOverview/></>}
