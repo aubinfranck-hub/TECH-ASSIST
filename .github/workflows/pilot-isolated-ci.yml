@@ -1,0 +1,32 @@
+name: TECH-ASSIST recette Docker isolée
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile.pilot'
+      - 'compose.pilot.yml'
+      - '.dockerignore'
+      - 'apps/api/src/pilotServer.ts'
+      - 'apps/web/src/pages/PilotRemotePage.tsx'
+      - 'scripts/pilot-isolated-smoke.mjs'
+      - '.github/workflows/pilot-isolated-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets CI éphémères
+        run: |
+          umask 077
+          printf 'SERVICE_URL_TECHASSIST_RECETTE_4000=https://techassist-recette.example.test\n' > .env
+          for key in ACCESS ADMIN JWT; do printf 'SERVICE_PASSWORD_TECHASSIST_PILOT_%s=%s\n' "$key" "$(openssl rand -hex 24)" >> .env; done
+          docker compose -f compose.pilot.yml config --quiet
+      - run: docker compose -f compose.pilot.yml up -d --build --wait --wait-timeout 120
+      - run: docker compose -f compose.pilot.yml exec -T techassist-recette node scripts/pilot-isolated-smoke.mjs
+      - if: always()
+        run: |
+          docker compose -f compose.pilot.yml down --remove-orphans
+          rm -f .env

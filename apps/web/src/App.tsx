@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout.js';
+import { PilotRemotePage } from './pages/PilotRemotePage.js';
 import { RemoteConsentPage } from './pages/RemoteConsentPage.js';
 import { AdminPage } from './pages/AdminPage.js';
 import { HomePage } from './pages/HomePage.js';
@@ -13,6 +14,7 @@ import { NotFoundPage } from './pages/NotFoundPage.js';
 export default function App() {
   return (
     <Routes>
+      <Route path="/pilote-remote" element={<PilotRemotePage/>}/>
       <Route path="/remote-consent" element={<RemoteConsentPage/>}/>
       <Route element={<Layout />}>
         <Route path="/" element={<HomePage />} />
