@@ -1,0 +1,30 @@
+services:
+  techassist-recette:
+    build:
+      context: .
+      dockerfile: Dockerfile.pilot
+    init: true
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      TECHASSIST_PILOT_ONLY: '1'
+      PORT: '4000'
+      SERVICE_URL_TECHASSIST_RECETTE_4000: /
+      APP_URL: ${SERVICE_URL_TECHASSIST_RECETTE_4000}
+      PILOT_ACCESS_PASSWORD: ${SERVICE_PASSWORD_TECHASSISTPILOTACCESS}
+      PILOT_ADMIN_PASSWORD: ${SERVICE_PASSWORD_TECHASSISTPILOTADMIN}
+      JWT_SECRET: ${SERVICE_PASSWORD_TECHASSISTPILOTJWT}
+      PILOT_QWEN_MODE: mock
+      PILOT_QWEN_REAL_APPROVED: '0'
+      TABLET_QWEN_API_KEY: ''
+    expose: ['4000']
+    mem_limit: 768m
+    cpus: 0.75
+    pids_limit: 128
+    security_opt: ['no-new-privileges:true']
+    healthcheck:
+      test: ['CMD','node','-e',"fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
