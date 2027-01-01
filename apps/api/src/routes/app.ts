@@ -643,7 +643,7 @@ const eventSchema = z.object({
   skill: z.string().max(60),
   action: z.string().max(60).optional(),
   message: z.string().max(500).optional(),
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(),z.unknown()).optional(),
 });
 
 /**
