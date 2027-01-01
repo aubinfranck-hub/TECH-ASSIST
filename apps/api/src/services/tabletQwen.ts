@@ -13,11 +13,11 @@ export function qwenGuideConfig(env: NodeJS.ProcessEnv = process.env) {
       url.pathname.replace(/\/$/, '') !== '/compatible-mode/v1') throw new Error('Qwen endpoint invalid');
   return { key, endpoint: url.origin + '/compatible-mode/v1/chat/completions' };
 }
-export async function askQwenTabletGuide(input: QwenGuideInput, systemPrompt: string, env: NodeJS.ProcessEnv = process.env, send: typeof fetch = fetch): Promise<string> {
+export async function askQwenTabletGuide(input: QwenGuideInput, systemPrompt: string, env: NodeJS.ProcessEnv = process.env, send: typeof fetch = fetch, cancellation?: AbortSignal): Promise<string> {
   const cfg = qwenGuideConfig(env);
   if (!cfg || input.consent !== true) throw new Error('Qwen configuration or consent missing');
   const result = await send(cfg.endpoint, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(25_000),
+    method: 'POST', redirect: 'error', signal: cancellation ? AbortSignal.any([cancellation, AbortSignal.timeout(25_000)]) : AbortSignal.timeout(25_000),
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.key}` },
     body: JSON.stringify({ model: MODEL, stream: false, enable_thinking: false, max_tokens: MAX_OUTPUT, temperature: 0.1,
       messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: [
@@ -26,7 +26,7 @@ export async function askQwenTabletGuide(input: QwenGuideInput, systemPrompt: st
       ] }],
     }),
   });
-  if (!result.ok) throw new Error('Qwen unavailable');
+  if (!result.ok) throw Object.assign(new Error('Qwen unavailable'), {status:result.status});
   const data = await result.json() as { choices?: { finish_reason?:string; message?: { content?: unknown; tool_calls?: unknown } }[] };
   const choice = data.choices?.[0];
   if (choice?.finish_reason !== 'stop' || choice.message?.tool_calls || typeof choice.message?.content !== 'string') throw new Error('Qwen incomplete response');
