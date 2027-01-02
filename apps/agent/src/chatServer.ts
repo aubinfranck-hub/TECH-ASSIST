@@ -782,7 +782,14 @@ main { flex:1; min-height:0; overflow-y:auto; padding:18px 26px; }
 .welcome { text-align:center; padding:26px 8px 8px; }
 .welcome .brand-mark { width:60px; height:60px; margin-bottom:10px; }
 .welcome h2 { margin:0 0 4px; font-size:1.3rem; letter-spacing:-.02em; }
-.welcome p { margin:0 auto; color:var(--muted); max-width:46ch; }
+.welcome p { margin:0 auto; color:var(--muted); max-width:52ch; }
+.welcome-guide { margin:22px auto 8px; max-width:580px; text-align:left; border:1px solid #fecaca; background:linear-gradient(135deg,#fff5f5,#fff); border-radius:18px; padding:18px; display:flex; gap:16px; align-items:center; }
+.welcome-guide .badge { display:inline-block; background:#fee2e2; color:#991b1b; font-size:.7rem; font-weight:800; border-radius:99px; padding:4px 9px; letter-spacing:.06em; }
+.welcome-guide strong { display:block; font-size:1.12rem; color:var(--ink); margin:6px 0; }
+.welcome-guide p { font-size:.88rem; margin:0; line-height:1.45; }
+#welcome-visual { flex:none; border:0; padding:12px 16px; border-radius:12px; background:var(--brand); color:white; font:inherit; font-weight:700; cursor:pointer; }
+#welcome-visual:focus-visible { outline:2px solid var(--brand-dark); outline-offset:3px; }
+@media(max-width:650px){ .welcome-guide { flex-direction:column;align-items:stretch; } }
 .typing { display:flex; gap:10px; margin:14px 0; align-items:center; color:var(--muted); font-size:.88rem; }
 @keyframes blink { 0%,80%,100% { opacity:.25; } 40% { opacity:1; } }
 
@@ -870,7 +877,7 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
 <header class="top">
 <div class="brand">
 <svg class="brand-mark" viewBox="0 0 120 120" aria-hidden="true"><rect x="4" y="4" width="112" height="112" rx="28" fill="#dc2626"/><text x="60" y="79" text-anchor="middle" fill="#fff" font-family="Arial,Helvetica,sans-serif" font-size="58" font-weight="900" letter-spacing="-5">TA</text></svg>
-<div><div class="wordmark">Tech<b>Assist</b></div><div class="tag">Votre technicien informatique, à distance</div></div>
+<div><div class="wordmark">Tech<b>Assist</b></div><div class="tag">Un produit NTIC STRATEGY • Assistance informatique</div></div>
 </div>
 <div class="grow"></div>
 <div class="helpcode" id="helpcode" hidden><span>Votre numéro d'aide</span><strong id="helpcodeval"></strong></div>
@@ -905,7 +912,8 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
 <div class="panel">
 <main id="log" aria-live="polite">
 <div class="welcome" id="welcome">
-<h2>Bonjour, je suis AI PC</h2><p>Je m'occupe de tout : je cherche la cause, je corrige, puis je vérifie. Vous n'avez qu'à répondre aux questions.</p>
+<h2>Comment pouvons-nous vous aider ?</h2><p>Décrivez votre problème. TechAssist vous accompagne pour comprendre, agir avec votre accord et vérifier.</p>
+<div class="welcome-guide"><div><span class="badge">NOUVEAU • GUIDAGE VISUEL</span><strong>Une assistance visible, étape par étape</strong><p>Diagnostic local, formation et consignes à l'écran. Vous gardez le contrôle de chaque intervention.</p></div><button id="welcome-visual" type="button">Ouvrir le guidage</button></div>
 </div>
 </main>
 <section id="controls" aria-label="Votre réponse"></section>
@@ -1339,6 +1347,7 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
     var button=this;button.disabled=true;
     post('/visual',{}).then(function(r){button.textContent=r.ok?'Ouverture demandée':'Indisponible';}).catch(function(){button.textContent='Indisponible';}).finally(function(){setTimeout(function(){button.textContent='Guidage visuel';button.disabled=false;},2500);});
   };
+  var welcomeVisual=document.getElementById('welcome-visual');if(welcomeVisual)welcomeVisual.onclick=function(){document.getElementById('visual-assist').click();};
   document.getElementById('handoff').onclick = function () { post('/handoff'); };
 })();
 </script>
