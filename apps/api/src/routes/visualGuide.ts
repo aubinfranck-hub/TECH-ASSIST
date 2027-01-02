@@ -67,7 +67,9 @@ export function createVisualRouter(fetchImpl:typeof fetch=fetch){
     if(req.appInstall!.platform!=='windows')return res.status(403).json({code:'visual_windows_only'});
     if(process.env.CONTEXT_RECETTE_MODE==='1'){
       const labels=['Étape 1 : Vérifier les commandes','Étape 1 : Vérifiée','Étape 2 : Examiner le document fictif'];
-      if(input.application!=='techassist-fixture'||input.question!=='Comment examiner cette commande ?'||input.controls.some(c=>c.role!=='button'||!labels.includes(c.label))||input.previous&&(input.previous.label!==labels[0]||input.previous.state!=='not_visible'))return res.status(400).json({code:'visual_recette_fixture_only'});
+      const first=input.question==='Comment vérifier les commandes de cette formation fictive ?'&&!input.previous&&input.controls.length===1&&input.controls[0]?.label===labels[0];
+      const second=input.question==='Comment examiner le document fictif après vérification ?'&&input.previous?.label===labels[0]&&input.previous.state==='not_visible'&&input.controls.length===2&&input.controls.some(c=>c.label===labels[1])&&input.controls.some(c=>c.label===labels[2]);
+      if(input.application!=='techassist-fixture'||input.controls.some(c=>c.role!=='button')||!(first||second))return res.status(400).json({code:'visual_recette_fixture_only'});
     }
     const config=contextConfig();
     if(!config)return res.status(503).json({code:'visual_not_configured'});
