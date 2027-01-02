@@ -5,6 +5,7 @@ import { createApp } from '../app.js';
 import { pool } from '../db/pool.js';
 import { testOutbox } from '../utils/mailer.js';
 import { applyMigrations,truncateAll } from './testDb.js';
+import { contextPilotLimits,contextConfig } from '../assistant/visualContext.js';
 import { parseVisualReply,validVisualJpeg } from '../assistant/visualGuide.js';
 const reply=JSON.stringify({observations:['Le menu Son est affiché.'],steps:['Ouvrez la rubrique Entrée.'],confidence:'medium'});
 const okGemini=()=>Response.json({candidates:[{content:{parts:[{text:reply}]}}]});
@@ -160,6 +161,16 @@ describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
   expect((await request(app).get('/api/app/visual/context/status').set(auth(a.token))).body.available).toBe(false);
   expect((await request(app).get('/api/app/visual/context/status').set(auth(b.token))).body.available).toBe(false);
   expect(mock).toHaveBeenCalledTimes(1);
+ });
+
+ it('pilot config fails closed for wildcard, invalid quotas, duplicate or unmatched UUID, independently of legacy vision',()=>{
+  const id='00000000-0000-4000-8000-000000000001';
+  const env={VISUAL_CONTEXT_AI_ENABLED:'true',VISUAL_CONTEXT_PILOT_ENABLED:'true',VISUAL_AI_ENABLED:'false',DEEPSEEK_API_KEY:'test',VISUAL_CONTEXT_PILOT_INSTALL_IDS:id,VISUAL_CONTEXT_PILOT_SESSION_MAX:'2',VISUAL_CONTEXT_PILOT_DAILY_MAX:'3'};
+  expect(contextConfig(env)).toMatchObject({model:'deepseek-flash'});
+  expect(contextConfig({...env,VISUAL_CONTEXT_PILOT_ENABLED:'false'})).toBeNull();
+  expect(contextPilotLimits(id,env)).toEqual({sessionMax:2,dailyMax:3});
+  for(const invalid of [{...env,VISUAL_CONTEXT_PILOT_INSTALL_IDS:'*'},{...env,VISUAL_CONTEXT_PILOT_INSTALL_IDS:id+','+id},{...env,VISUAL_CONTEXT_PILOT_SESSION_MAX:'0'},{...env,VISUAL_CONTEXT_PILOT_DAILY_MAX:''},{...env,VISUAL_CONTEXT_PILOT_SESSION_MAX:'4'},{...env,VISUAL_CONTEXT_PILOT_DAILY_MAX:'101'}])expect(contextPilotLimits(id,invalid)).toBeNull();
+  expect(contextPilotLimits('00000000-0000-4000-8000-000000000002',env)).toBeNull();
  });
 
 });
