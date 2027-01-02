@@ -74,6 +74,7 @@ $state.Dock = 'Fill'
 $state.TextAlign = 'MiddleLeft'
 $state.Font = [Drawing.Font]::new('Segoe UI',12,[Drawing.FontStyle]::Bold)
 $stop = New-Button 'Arrêter' $canvas $lineColor
+$stop.Name = 'stopAction'
 $stop.Dock = 'Right'
 $stop.Width = 88
 $header.Controls.Add($state)
@@ -115,11 +116,13 @@ $composer.ColumnCount = 2
 [void]$composer.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Percent',100))
 [void]$composer.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Absolute',100))
 $box = [Windows.Forms.TextBox]::new()
+$box.Name = 'messageInput'
 $box.AccessibleName = 'Votre message'
 $box.MaxLength = 1000
 $box.Anchor = 'Left, Right'
 $box.Font = [Drawing.Font]::new('Segoe UI',11)
 $go = New-Button 'Envoyer' $accent $accent
+$go.Name = 'sendMessage'
 $go.Dock = 'Fill'
 $composer.Controls.Add($box,0,0)
 $composer.Controls.Add($go,1,0)
@@ -165,6 +168,7 @@ function Show-Choices($options) {
     $button.MaximumSize = [Drawing.Size]::new([Math]::Max(120,$choices.ClientSize.Width - 24),0)
     $button.Padding = [Windows.Forms.Padding]::new(8,0,8,0)
     $button.Tag = $choices.Controls.Count
+    $button.Name = 'option' + $button.Tag
     $button.Add_Click({ param($sender,$eventArgs)
       $index = [int]$sender.Tag
       Add-Message ('Vous : ' + $sender.Text)
@@ -202,7 +206,14 @@ $form.Add_KeyDown({ param($sender,$eventArgs)
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using System.Threading;
+public static class TechAssistWindow {
+    [DllImport("user32.dll")]
+    public static extern bool ShowWindow(IntPtr hwnd, int command);
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr hwnd);
+}
 public static class TechAssistInput {
     public static readonly ConcurrentQueue<string> Lines = new ConcurrentQueue<string>();
     public static volatile bool Ended;
@@ -224,7 +235,16 @@ public static class TechAssistInput {
 '@
 $timer = [Windows.Forms.Timer]::new()
 $timer.Interval = 60
+$script:firstTick = $true
 $timer.Add_Tick({
+  if ($script:firstTick) {
+    $script:firstTick = $false
+    # Windows peut appliquer le démarrage masqué de la console à la première fenêtre WinForms.
+    [void][TechAssistWindow]::ShowWindow($form.Handle,9)
+    if (![TechAssistWindow]::IsWindowVisible($form.Handle)) { [void][TechAssistWindow]::ShowWindow($form.Handle,1) }
+    $form.Activate()
+    [void]$box.Focus()
+  }
   [string]$line = ''
   while ([TechAssistInput]::Lines.TryDequeue([ref]$line)) {
     $message = $line | ConvertFrom-Json
@@ -242,7 +262,6 @@ $timer.Add_Tick({
   if ([TechAssistInput]::Ended -and [TechAssistInput]::Lines.IsEmpty) { $form.Close() }
 })
 Set-State 'ask'
-$form.Add_Shown({ [void]$box.Focus() })
 [TechAssistInput]::Start()
 $timer.Start()
 [Windows.Forms.Application]::Run($form)

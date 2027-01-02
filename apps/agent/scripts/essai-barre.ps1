@@ -25,9 +25,11 @@ function Wait-For($description, [scriptblock]$probe) {
     throw "Délai dépassé en attendant $description."
 }
 
-function Find-Control($name) {
+function Find-Control($name, $automationId) {
     $byName = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $name)
-    $item = $bar.FindFirst([Windows.Automation.TreeScope]::Descendants, $byName)
+    $byId = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $automationId)
+    $condition = [Windows.Automation.OrCondition]::new($byName, $byId)
+    $item = $bar.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
     if ($item -and $item.Current.IsEnabled -and !$item.Current.IsOffscreen) { return $item }
 }
 
@@ -44,20 +46,28 @@ try {
             }
         }
     }
-    $field = Wait-For 'le champ de saisie' { Find-Control 'Votre message' }
+    $field = Wait-For 'le champ de saisie' { Find-Control 'Votre message' 'messageInput' }
     $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Téléchargements')
-    $send = Wait-For 'le bouton Envoyer' { Find-Control 'Envoyer' }
+    $send = Wait-For 'le bouton Envoyer' { Find-Control 'Envoyer' 'sendMessage' }
     $send.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    [void](Wait-For 'le choix du guidage' { Find-Control 'Montrez-moi' })
-    [void](Wait-For 'le choix du clic' { Find-Control 'Cliquez pour moi' })
-    $stop = Wait-For 'le bouton Arrêter' { Find-Control 'Arrêter' }
+    [void](Wait-For 'le choix du guidage' { Find-Control 'Montrez-moi' 'option0' })
+    [void](Wait-For 'le choix du clic' { Find-Control 'Cliquez pour moi' 'option1' })
+    $stop = Wait-For 'le bouton Arrêter' { Find-Control 'Arrêter' 'stopAction' }
     $stop.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    [void](Wait-For 'le retour à la saisie' { Find-Control 'Votre message' })
+    [void](Wait-For 'le retour à la saisie' { Find-Control 'Votre message' 'messageInput' })
     $bar.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
     if (!$agent.WaitForExit(10000) -or $agent.ExitCode -ne 0) { throw 'Fermeture incorrecte de la session.' }
     Write-Output 'Barre vérifiée : saisie, deux modes, arrêt, nouvelle demande et fermeture.'
 } catch {
     if (Test-Path $errorLog) { Get-Content $errorLog -Tail 12 }
+    if ($bar -and !$agent.HasExited) {
+        Write-Output "Barre : $($bar.Current.BoundingRectangle), hors écran : $($bar.Current.IsOffscreen)."
+        $controls = $bar.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+        foreach ($control in ($controls | Select-Object -First 32)) {
+            $info = $control.Current
+            Write-Output "Contrôle d’essai : $($info.ControlType.ProgrammaticName), $($info.Name), $($info.AutomationId), hors écran : $($info.IsOffscreen), actif : $($info.IsEnabled)."
+        }
+    }
     if (!$agent.HasExited) {
         $children = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($agent.Id)"
         foreach ($child in $children) {
