@@ -27,7 +27,7 @@ export async function startVisualBridge(options:BridgeOptions={}){
  let port=0,busy=false,closed=false,syntheticUsed=false;
  const pending=new AbortController();
  const server=createServer(async(req,res)=>{
-  const send=(status:number,data:unknown)=>{if(!res.destroyed&&!res.headersSent){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));}};
+  const send=(status:number,data:unknown)=>{if(!res.destroyed&&!res.headersSent){const bytes=Buffer.from(JSON.stringify(data),'utf8');res.writeHead(status,{'Content-Type':'application/json; charset=UTF-8','Content-Length':bytes.length,'Cache-Control':'no-store'});res.end(bytes);}};
   const candidate=Buffer.from(String(req.headers['x-visual-local']||''));
   if(req.method!=='POST'||req.url!=='/analyze'||req.headers.host!=='127.0.0.1:'+port||req.headers.origin||candidate.length!==auth.length||!timingSafeEqual(auth,candidate))return send(403,{error:'Accès local refusé.'});
   if(closed||busy)return send(409,{error:'Une analyse est déjà en cours.'});
@@ -57,7 +57,7 @@ export async function startVisualBridge(options:BridgeOptions={}){
    }
    // URL fixe TechAssist officielle de ce client, aucune URL saisie ni clé fournisseur.
    const response=await (options.fetchImpl||fetch)((options.recette?RECIPE_API:DEFAULT_API_BASE)+'/api/app/visual/analyze',{
-     method:'POST',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+     method:'POST',redirect:'error',headers:{'Content-Type':'application/json; charset=UTF-8',Authorization:'Bearer '+token},
      body:JSON.stringify({requestId:data.requestId,question:data.question,image:data.image,mimeType:data.mimeType,providers:data.providers,consent:true,reviewed:true}),
      signal:AbortSignal.any([pending.signal,cancel.signal,AbortSignal.timeout(28_000)]),
    });
