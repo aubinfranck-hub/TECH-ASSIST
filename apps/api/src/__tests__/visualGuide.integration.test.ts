@@ -97,6 +97,7 @@ describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
   const status=()=>request(app).get('/api/app/visual/context/status').set(auth(token));
   expect((await status()).body.available).toBe(false);
   await pilotFor(sessionId,2,2);expect((await status()).body.available).toBe(true);expect(mock).not.toHaveBeenCalled();
+  process.env.VISUAL_CONTEXT_PILOT_SESSION_MAX='0';expect((await status()).body.available).toBe(false);await pilotFor(sessionId,2,2);
   const b={requestId:randomUUID(),application:'excel',question:'Comment filtrer ?',controls:[{id,role:'button',label:'Filtrer'}],reviewed:true,consent:true,provider:'deepseek'};
   const call=(token:string,body:unknown)=>request(app).post('/api/app/visual/context').set(auth(token)).send(body as object);
   const ok=()=>Response.json({choices:[{message:{content:JSON.stringify({kind:'target',targetId:id,text:'Commande visible.',confidence:'high'})}}]});
@@ -113,6 +114,7 @@ describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
   mock.mockResolvedValueOnce(new Response('',{status:429}));
   expect((await call(token,{...b,requestId:randomUUID()})).status).toBe(429);expect(mock).toHaveBeenCalledTimes(2);
   const exhausted=await call(token,{...b,requestId:randomUUID()});expect(exhausted.status).toBe(429);expect(exhausted.body.code).toBe('visual_context_pilot_budget');expect(mock).toHaveBeenCalledTimes(2);
+  expect((await status()).body).toEqual({available:false,code:'visual_context_pilot_budget'});expect(mock).toHaveBeenCalledTimes(2);
  });
  it('context rejects no consent, unknown/unsafe controls, private fields, disabled flag and wrong session before provider',async()=>{
   const {token,id:sessionId}=await started(),other=await register(),id='a'.repeat(32);
