@@ -1,6 +1,6 @@
 # Deux rôles TechAssist, sans confusion
 
-**Assistance informatique** : chat standard, compte, offres et technicien selon les droits. Identifiants expirés : reconnexion normale, aucun contournement.
+**Assistance informatique** : chat standard, compte, offres et technicien selon les droits. L’email n’est demandé qu’après choix explicite « Assistance informatique • se connecter », depuis l’accueil ou son bouton. Le mode local est utilisable pendant ce choix, sans compte. Identifiants expirés : reconnexion normale, aucun contournement.
 
 **Assistant écran et actions** : accessible depuis le bouton distinct dans le chat ou directement dans une session locale par `tech-assist-agent.exe --visual-assistance`. Le champ « Décrivez votre besoin » du chat transmet une demande au panneau écran sans la renvoyer au chat général. Le panneau la garde visible et propose en premier le guidage local; l'utilisateur autorise le choix d'une seule fenêtre active. La reconnaissance UI Automation lit les commandes accessibles (sans valeurs de champs ni mots de passe), associe un libellé unique à la demande et affiche un cercle/flèche sur le vrai contrôle. Si aucun libellé unique, indique quelques commandes réellement détectées et demande une précision. Il n'invente ni action ni succès. Ce parcours général ne clique pas, ne saisit pas et ne transmet rien.
 
