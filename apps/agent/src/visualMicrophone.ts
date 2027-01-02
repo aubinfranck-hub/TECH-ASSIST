@@ -15,7 +15,7 @@ export async function runVisualMicrophone(smoke = false, initialMicrophone = fal
     const b=JSON.parse(String(init?.body));
     if(String(_url).endsWith('/visual/context')){
       if(b.provider!=='deepseek'||b.consent!==true||b.reviewed!==true||b.image||b.title||!Array.isArray(b.controls))throw Error('mock context consent');
-      const target=b.controls.find((c:{label:string})=>c.label==='Étape 1 : Vérifier les commandes');
+      const target=b.controls.find((c:{label:string})=>c.label==='Étape 2 : Examiner le document fictif')||b.controls.find((c:{label:string})=>c.label==='Étape 1 : Vérifier les commandes');
       return Response.json(target?{kind:'target',targetId:target.id,text:'Commande visible, ouvrez-la vous-même.',confidence:'high'}:{kind:'clarify',targetId:null,text:'Quel contrôle souhaitez-vous examiner ?',confidence:'low'});
     }
     if(b.consent!==true||b.reviewed!==true||!b.image||b.providers[0]!=='gemini') throw Error('mock consent');
