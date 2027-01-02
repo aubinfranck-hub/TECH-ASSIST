@@ -5,7 +5,7 @@ import { createApp } from '../app.js';
 import { pool } from '../db/pool.js';
 import { testOutbox } from '../utils/mailer.js';
 import { applyMigrations,truncateAll } from './testDb.js';
-import {excelFilterInput,parseExcelRequest,parseExcelReply} from '../assistant/excelFilterGuide.js';
+import {parseExcelRequest} from '../assistant/excelFilterGuide.js';
 import { contextPilotLimits,contextConfig } from '../assistant/visualContext.js';
 import { parseVisualReply,validVisualJpeg } from '../assistant/visualGuide.js';
 const reply=JSON.stringify({observations:['Le menu Son est affiché.'],steps:['Ouvrez la rubrique Entrée.'],confidence:'medium'});
