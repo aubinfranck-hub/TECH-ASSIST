@@ -11,6 +11,7 @@ export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke,[switch]$InitialMi
 export async function runVisualMicrophone(smoke = false, initialMicrophone = false, mockScreen = false, recette = false): Promise<number> {
   const mock = smoke && mockScreen;
   const bridge = !smoke || mock ? await startVisualBridge(mock ? {recette,token:()=> 'mock-account',fetchImpl:async(_url,init)=>{
+    if(recette&&String(_url)!=='http://127.0.0.1:18796/api/app/visual/analyze')throw Error('mock tunnel address');
     const b=JSON.parse(String(init?.body));
     if(b.consent!==true||b.reviewed!==true||!b.image||b.providers[0]!=='gemini') throw Error('mock consent');
     return Response.json({observations:['SIMULATION CI : formulaire TechAssist visible'],steps:['Lire la consigne affichée.'],confidence:'medium',provider:'gemini',model:'mock',fallback:false});
