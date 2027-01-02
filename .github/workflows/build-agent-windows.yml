@@ -67,6 +67,34 @@ jobs:
           code=0
           ./tech-assist-agent-console.exe --skill inconnu --no-elevate || code=$?
           test "$code" -eq 2
+      - name: Démarrage client normal sans UAC (GUI et console, hors ligne)
+        shell: pwsh
+        run: |
+          $env:TECH_ASSIST_NO_SHORTCUT='1'
+          foreach ($exe in @('tech-assist-agent.exe','tech-assist-agent-console.exe')) {
+            $out="startup-$exe.txt"; $err="startup-$exe.err"
+            $p=Start-Process -FilePath ".\$exe" -ArgumentList '--offline','--no-update' -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+            try {
+              $url=$null; $until=(Get-Date).AddSeconds(25)
+              while ((Get-Date) -lt $until -and -not $p.HasExited) {
+                if (Test-Path $out) {
+                  $text=Get-Content $out -Raw -ErrorAction SilentlyContinue
+                  if ($text -match '(http://127\.0\.0\.1:\d+/\?t=[a-f0-9]+)') { $url=$Matches[1];break }
+                }
+                Start-Sleep -Milliseconds 200
+              }
+              if (-not $url) { throw "Le chat normal ne démarre pas : $exe" }
+              $page=Invoke-WebRequest -Uri $url -TimeoutSec 8
+              if ($page.StatusCode -ne 200 -or $page.Content -notmatch 'id="excel-run"' -or $page.Content -notmatch 'id="version-top"') { throw "Le vrai chat produit ne répond pas : $exe" }
+              $limit=(Get-Date).AddSeconds(12)
+              while ((Get-Date) -lt $limit -and -not (Select-String -Path $out -Pattern 'TECHASSIST_CHAT_CONNECTED' -Quiet)) { Start-Sleep -Milliseconds 300 }
+              if (Select-String -Path $out -Pattern 'TECHASSIST_CHAT_CONNECTED' -Quiet) { Write-Output "CHAT_BROWSER_CONNECTED_CI $exe" } else { Write-Output "CHAT_BROWSER_VISIBILITY_NOT_CONFIRMED_CI $exe" }
+              Write-Output "CHAT_NORMAL_HTTP_OK $exe"
+            } finally {
+              if (-not $p.HasExited) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
+              Remove-Item -LiteralPath $out,$err -Force -ErrorAction SilentlyContinue
+            }
+          }
       - name: Recette de la fenêtre native microphone (exécutable réel, lecture seule)
         shell: pwsh
         run: |
