@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { converse } from '../conversation.js';
+import { describeElements, isForbidden, runPilot, type PilotPlanner, type PilotStep } from '../pilot/pilot.js';
+import { actScript, highlightScript, keyScript, openScript, scrollScript, SNAPSHOT_SCRIPT, type ScreenElement } from '../pilot/screen.js';
+import type { CommandRunner } from '../types.js';
+import { Recorder, ScriptedConversation } from './fakeScripts.js';
+
+const element = (name: string, patch: Partial<ScreenElement> = {}): ScreenElement => ({ id: 1, type: 'Button', name, rid: '42.100.3', x: 10, y: 20, w: 80, h: 30, ...patch });
+
+function runner(screen: { process?: string; title?: string; elements?: ScreenElement[] } = {}) {
+  const scripts: string[] = [];
+  const r: CommandRunner = {
+    async runPowerShell(script) {
+      scripts.push(script);
+      const stdout = script === SNAPSHOT_SCRIPT
+        ? JSON.stringify({ hwnd: 5, title: screen.title ?? 'Paramètres', process: screen.process ?? 'SystemSettings', elements: screen.elements ?? [element('Son')] })
+        : script.includes('TaOverlay') ? (script.includes('AddSeconds(2)') ? 'TIMEOUT' : 'CLICKED') : 'OK';
+      return { stdout, stderr: '', exitCode: 0 };
+    },
+  };
+  return { r, scripts };
+}
+
+const planner = (...steps: PilotStep[]): PilotPlanner => {
+  let i = 0;
+  return { next: async () => steps[Math.min(i++, steps.length - 1)] ?? null };
+};
+const click: PilotStep = { action: 'click', element: 1, say: 'Cliquez sur Son.' };
+const done: PilotStep = { action: 'done', say: 'Voilà.' };
+
+describe('pilote d’écran', () => {
+  it('« montrez-moi » : encadre sans cliquer à la place du client', async () => {
+    const { r, scripts } = runner();
+    expect(await runPilot('régler le son', 'show', { runner: r, ui: new ScriptedConversation(), planner: planner(click, done) })).toBe('done');
+    expect(scripts.some((s) => s.includes('TaOverlay'))).toBe(true);
+    expect(scripts.some((s) => s.includes('InvokePattern'))).toBe(false);
+  });
+
+  it('« faites-le » : clique sur l’élément désigné', async () => {
+    const { r, scripts } = runner();
+    expect(await runPilot('régler le son', 'do', { runner: r, ui: new ScriptedConversation(), planner: planner(click, done) })).toBe('done');
+    expect(scripts.some((s) => s.includes('InvokePattern') && s.includes('42.100.3'))).toBe(true);
+  });
+
+  it('demande l’accord avant un bouton dangereux et s’arrête au refus', async () => {
+    const { r, scripts } = runner({ elements: [element('Supprimer le compte')] });
+    const ui = new ScriptedConversation({ picks: [1] });
+    expect(await runPilot('compte', 'do', { runner: r, ui, planner: planner(click) })).toBe('stopped');
+    expect(scripts.filter((s) => s !== SNAPSHOT_SCRIPT)).toEqual([]);
+  });
+
+  it('n’entre ni dans une banque ni dans une ligne de commande', async () => {
+    expect(isForbidden({ process: 'chrome', title: 'Ma banque en ligne' })).toBe(true);
+    expect(isForbidden({ process: 'powershell', title: 'x' })).toBe(true);
+    const { r, scripts } = runner({ process: 'cmd' });
+    expect(await runPilot('x y z', 'do', { runner: r, ui: new ScriptedConversation(), planner: planner(click) })).toBe('stopped');
+    expect(scripts).toEqual([SNAPSHOT_SCRIPT]);
+  });
+
+  it('masque adresses et numéros, et n’envoie pas la liste des mails', () => {
+    const elements = [element('Écrire à jean@exemple.ci 0707070707'), element('Relevé confidentiel', { id: 2, type: 'ListItem' })];
+    const sent = describeElements({ hwnd: 1, title: 'Boîte', process: 'OUTLOOK', elements });
+    expect(sent).toEqual([{ id: 1, type: 'Button', name: 'Écrire à [adresse] [numéro]' }]);
+  });
+
+  it('défile et utilise un raccourci autorisé, confirme « Entrée »', async () => {
+    const { r, scripts } = runner();
+    const ui = new ScriptedConversation({ picks: [1] });
+    const steps: PilotStep[] = [{ action: 'scroll', direction: 'down', say: 'Je descends.' }, { action: 'key', key: 'ctrl+p', say: 'Imprimer.' }, { action: 'key', key: 'enter', say: 'Je valide.' }];
+    expect(await runPilot('imprimer', 'do', { runner: r, ui, planner: planner(...steps) })).toBe('stopped');
+    expect(scripts.some((s) => s.includes('-480'))).toBe(true);
+    expect(scripts.some((s) => s.includes("SendWait('^p')"))).toBe(true);
+    expect(scripts.some((s) => s.includes("SendWait('{ENTER}')"))).toBe(false);
+    expect(() => keyScript(1, 'win+r')).toThrow();
+    expect(scrollScript(1, 'up')).toContain(',480,');
+  });
+
+  it('les scripts refusent les valeurs non contrôlées et tiennent sur une ligne de commande Windows', () => {
+    expect(() => actScript(1, element('a', { rid: "1';calc" }))).toThrow();
+    expect(() => openScript('calc')).toThrow();
+    expect(() => openScript('toString')).toThrow();
+    const typed = actScript(1, element('a'), "'; Remove-Item x #");
+    expect(typed).not.toContain('Remove-Item');
+    for (const script of [SNAPSHOT_SCRIPT, typed, highlightScript(1, element('a'), 'x'.repeat(520))]) {
+      expect(Buffer.from(script, 'utf16le').toString('base64').length).toBeLessThan(31_000);
+    }
+  });
+
+  it('dans la conversation, une question d’usage propose de montrer à l’écran', async () => {
+    const { r, scripts } = runner();
+    const ui = new ScriptedConversation({ asks: ['comment changer le fond d’écran', 'non merci'], picks: [0] });
+    await converse({ runner: r, ui, reporter: new Recorder(), pilot: planner(click, done) });
+    expect(scripts.some((s) => s.includes('TaOverlay'))).toBe(true);
+  });
+});

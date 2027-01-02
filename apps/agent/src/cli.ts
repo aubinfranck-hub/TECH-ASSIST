@@ -14,6 +14,7 @@ import { relayWithTechnician } from './humanRelay.js';
 import { HttpRemote, revokeShare, shareScreen } from './remoteAccess.js';
 import { makeSpeaker } from './speech.js';
 import { isAdmin, launchElevated, relaunchAsAdminIfNeeded } from './elevate.js';
+import { HttpPilotPlanner, type PilotPlanner } from './pilot/pilot.js';
 import { PowerShellRunner } from './powershell.js';
 import { repairMyPc } from './repairPc.js';
 import { AGENT_VERSION, checkForUpdate, cleanupOldVersion } from './selfUpdate.js';
@@ -141,6 +142,7 @@ async function main() {
   let conversationReporter: Reporter = reporter;
   let conversationAssistant: Assistant | undefined = assistant;
   let conversationKnowledge: Knowledge | undefined = knowledge;
+  let conversationPilot: PilotPlanner | undefined = online ? new HttpPilotPlanner(apiBase!, token!, sessionId!) : undefined;
   let companyDeps: Parameters<typeof converse>[0]['company'];
   let conversationScope: Parameters<typeof converse>[0]['scope'];
   let startedSession: { token: string; sessionId: string } | null = null;
@@ -170,6 +172,7 @@ async function main() {
       conversationReporter = new CompositeReporter([new ConsoleReporter(), new HttpReporter(base, started.token, started.sessionId, fetch, human)]);
       conversationAssistant = new HttpAssistant(base, started.token, started.sessionId);
       conversationKnowledge = new HttpKnowledge(base, started.token, started.sessionId);
+      conversationPilot = new HttpPilotPlanner(base, started.token, started.sessionId);
       chat.speaker = makeSpeaker(base, started.token);
       if (started.code) {
         chat.showHelpCode(started.code);
@@ -226,7 +229,7 @@ async function main() {
   const progressTarget = relayTarget();
   const progress = progressTarget ? new ProgressSync(apiBase ?? DEFAULT_API_BASE, progressTarget.token, progressTarget.sessionId) : null;
   if (progress) chat.onTasks = (snapshot) => progress.update(snapshot);
-  const result = await converse({ runner, ui: chat, reporter: conversationReporter, assistant: conversationAssistant, knowledge: conversationKnowledge, machine, company: companyDeps, scope: conversationScope, autonomous: true, isAdmin: isAdmin(), requestAdmin: () => launchElevated(process.argv) });
+  const result = await converse({ runner, ui: chat, reporter: conversationReporter, assistant: conversationAssistant, knowledge: conversationKnowledge, pilot: conversationPilot, machine, company: companyDeps, scope: conversationScope, autonomous: true, isAdmin: isAdmin(), requestAdmin: () => launchElevated(process.argv) });
   if (watcher) clearInterval(watcher);
   if (result.handedOver && !result.relaunched) {
     const recorded = !result.escalationFailed && (buttonHandoff ? await buttonHandoff : true);

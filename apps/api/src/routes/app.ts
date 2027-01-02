@@ -28,6 +28,7 @@ import { selfHostedRustdesk } from './remote.js';
 import { contextFrom, memoryAnswer, searchLexique, usedFicheIds } from '../assistant/lexique.js';
 import { enrichInBackground } from '../assistant/pannesLearning.js';
 import { createSessionForOrder } from './sessions.js';
+import { nextPilotStep, pilotSchema, type PilotRequest } from '../assistant/pilot.js';
 
 /**
  * Tout part de l'application installée (D9) : le site n'en est que le miroir.
@@ -829,6 +830,41 @@ const chatLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skip: () => process.env.NODE_ENV === 'test',
+});
+
+/** Pilote d'écran : une étape à la fois, plafonnée par assistance (chaque appel coûte de l'IA). */
+export const MAX_PILOT_STEPS_PER_SESSION = 60;
+
+appRouter.post('/app/sessions/:id/pilot', chatLimiter, requireAppInstall, validateBody(pilotSchema), async (req, res) => {
+  const install = req.appInstall!;
+  const body = req.body as PilotRequest;
+  if (!UUID.test(req.params.id!)) return res.status(404).json({ error: 'Session introuvable' });
+  const owned = await pool.query(
+    `SELECT s.id, s.status, s.order_id FROM sessions s JOIN orders o ON o.id = s.order_id
+     WHERE s.id = $1 AND o.app_install_id = $2`,
+    [req.params.id, install.id],
+  );
+  const session = owned.rows[0];
+  if (!session) return res.status(404).json({ error: 'Session introuvable' });
+  if (!['created', 'waiting_technician', 'active'].includes(session.status)) {
+    return res.status(409).json({ error: 'Cette assistance est terminée.' });
+  }
+  const used = await pool.query(`SELECT count(*)::int AS n FROM audit_logs WHERE session_id = $1 AND action = 'agent.pilot'`, [session.id]);
+  if (used.rows[0].n >= MAX_PILOT_STEPS_PER_SESSION) {
+    return res.status(429).json({ code: 'pilot_limit', error: "Limite d'étapes atteinte pour cette assistance." });
+  }
+  const result = await nextPilotStep(body);
+  if (!result) return res.status(503).json({ code: 'assistant_unavailable', error: "L'assistant en ligne n'est pas disponible pour le moment." });
+  // Le contenu de l'écran n'est pas conservé : seulement la demande, l'action et la phrase affichée.
+  await logAudit(pool, {
+    actorType: 'client',
+    actorId: install.email,
+    sessionId: session.id,
+    orderId: session.order_id,
+    action: 'agent.pilot',
+    details: { goal: body.goal, step: result.step.action, say: result.step.say, model: result.model },
+  });
+  res.json({ step: result.step });
 });
 
 /**
