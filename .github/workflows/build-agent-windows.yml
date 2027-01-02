@@ -67,6 +67,34 @@ jobs:
           code=0
           ./tech-assist-agent-console.exe --skill inconnu --no-elevate || code=$?
           test "$code" -eq 2
+      - name: Démarrage client normal sans UAC (GUI et console, hors ligne)
+        shell: pwsh
+        run: |
+          $env:TECH_ASSIST_NO_SHORTCUT='1'
+          foreach ($exe in @('tech-assist-agent.exe','tech-assist-agent-console.exe')) {
+            $out="startup-$exe.txt"; $err="startup-$exe.err"
+            $p=Start-Process -FilePath ".\$exe" -ArgumentList '--offline','--no-update' -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+            try {
+              $url=$null; $until=(Get-Date).AddSeconds(25)
+              while ((Get-Date) -lt $until -and -not $p.HasExited) {
+                if (Test-Path $out) {
+                  $text=Get-Content $out -Raw -ErrorAction SilentlyContinue
+                  if ($text -match '(http://127\.0\.0\.1:\d+/\?t=[a-f0-9]+)') { $url=$Matches[1];break }
+                }
+                Start-Sleep -Milliseconds 200
+              }
+              if (-not $url) { throw "Le chat normal ne démarre pas : $exe" }
+              $page=Invoke-WebRequest -Uri $url -TimeoutSec 8
+              if ($page.StatusCode -ne 200 -or $page.Content -notmatch 'id="excel-run"' -or $page.Content -notmatch 'id="version-top"') { throw "Le vrai chat produit ne répond pas : $exe" }
+              $limit=(Get-Date).AddSeconds(12)
+              while ((Get-Date) -lt $limit -and -not (Select-String -Path $out -Pattern 'TECHASSIST_CHAT_CONNECTED' -Quiet)) { Start-Sleep -Milliseconds 300 }
+              if (Select-String -Path $out -Pattern 'TECHASSIST_CHAT_CONNECTED' -Quiet) { Write-Output "CHAT_BROWSER_CONNECTED_CI $exe" } else { Write-Output "CHAT_BROWSER_VISIBILITY_NOT_CONFIRMED_CI $exe" }
+              Write-Output "CHAT_NORMAL_HTTP_OK $exe"
+            } finally {
+              if (-not $p.HasExited) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
+              Remove-Item -LiteralPath $out,$err -Force -ErrorAction SilentlyContinue
+            }
+          }
       - name: Recette de la fenêtre native microphone (exécutable réel, lecture seule)
         shell: pwsh
         run: |
@@ -88,9 +116,27 @@ jobs:
           foreach ($log in @('visual-out.txt','visual-gui-out.txt')) { if (-not (Select-String -Path $log -Pattern 'VISUAL_ILLUSTRATIONS_OK' -Quiet)) { throw 'Illustrations natives non confirmées' } }
           foreach ($art in @('outlook','word','excel','chrome')) { if (-not (Test-Path "techassist-visual-art-$art.png")) { throw "Illustration $art absente" } }
           foreach ($log in @('visual-out.txt','visual-gui-out.txt')) { if (-not (Select-String -Path $log -Pattern 'VISUAL_REQUEST_SUBMIT_OK' -Quiet)) { throw 'Validation de la demande non confirmée' } }
-          foreach ($capture in @('validation-excel','resized')) { if (-not (Test-Path "techassist-visual-$capture.png")) { throw "Capture validation $capture absente" } }
+          foreach ($log in @('visual-out.txt','visual-gui-out.txt')) { if (-not (Select-String -Path $log -Pattern 'VISUAL_GUIDE_TWO_STEPS_OK' -Quiet)) { throw 'Formation UIA à deux étapes non confirmée' } }
+          foreach ($log in @('visual-out.txt','visual-gui-out.txt')) {
+            foreach ($marker in @('VISUAL_GUIDE_WRAP_150_OK','VISUAL_CONTEXT_ROUTE_OK excel-filter','VISUAL_CONTEXT_ROUTE_OK settings-sound','VISUAL_AI_CONTEXT_MOCK_OK','VISUAL_AI_CONTEXT_REEVALUATION_OK','VISUAL_CONTEXT_STATUS_OK','EXCEL_FILTER_KERNEL_MOCK_OK')) { if (-not (Select-String -Path $log -Pattern $marker -Quiet)) { throw "Recette contextuelle absente : $marker" } }
+          }
+          foreach ($capture in @('validation-excel','resized','overlay-step1','overlay-step2','ai-context','ai-context-step2')) { if (-not (Test-Path "techassist-visual-$capture.png")) { throw "Capture validation $capture absente" } }
           if (-not (Test-Path techassist-visual-applications.png)) { throw 'Capture applications absente' }
           Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-assistance','if errorlevel 1 pause'
+      - name: Démo fixture explicite, hors drapeaux CI
+        shell: pwsh
+        run: |
+          Move-Item techassist-visual-overlay-step1.png techassist-visual-ci-step1.png
+          Move-Item techassist-visual-overlay-step2.png techassist-visual-ci-step2.png
+          $oldCI=$env:CI; $oldGH=$env:GITHUB_ACTIONS
+          try {
+            Remove-Item Env:CI -ErrorAction SilentlyContinue
+            Remove-Item Env:GITHUB_ACTIONS -ErrorAction SilentlyContinue
+            $d=Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-demo-fixture' -Wait -PassThru -RedirectStandardOutput demo-out.txt -RedirectStandardError demo-err.txt
+            Get-Content demo-out.txt,demo-err.txt
+            if ($d.ExitCode -ne 0 -or -not (Select-String -Path demo-out.txt -Pattern '^VISUAL_DEMO_FIXTURE_OK$' -Quiet)) { throw 'Démo locale non confirmée' }
+            foreach ($n in @('step1','step2','result')) { if (-not (Test-Path "techassist-visual-overlay-$n.png")) { throw "Preuve demo $n absente" } }
+          } finally { $env:CI=$oldCI; $env:GITHUB_ACTIONS=$oldGH }
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
       - name: Manifeste de mise à jour
         shell: bash
@@ -119,6 +165,13 @@ jobs:
             techassist-visual-art-*.png
             techassist-visual-validation-excel.png
             techassist-visual-resized.png
+            techassist-visual-overlay-step1.png
+            techassist-visual-overlay-step2.png
+            techassist-visual-overlay-result.png
+            techassist-visual-ai-context.png
+            techassist-visual-ai-context-step2.png
+            techassist-visual-ci-step1.png
+            techassist-visual-ci-step2.png
           if-no-files-found: error
       - name: Captures natives légères (CI uniquement)
         uses: actions/upload-artifact@v4

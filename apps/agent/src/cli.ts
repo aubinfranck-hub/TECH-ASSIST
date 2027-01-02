@@ -8,13 +8,13 @@ import { collectFleetHealth } from './skills/fleetStatus.js';
 import { HttpAssistant, type Assistant } from './assistant.js';
 import { HttpKnowledge, type Knowledge } from './knowledge.js';
 import { ChatUi, DEFAULT_SITE } from './chatServer.js';
-import { appWindowPlan, cleanupProfile } from './browser.js';
+import { appWindowPlan, cleanupProfile, fallbackOnUnconnected, safeBrowserUrl } from './browser.js';
 import { converse } from './conversation.js';
 import { notifyFatal } from './fatal.js';
 import { relayWithTechnician } from './humanRelay.js';
 import { HttpRemote, revokeShare, shareScreen } from './remoteAccess.js';
 import { makeSpeaker } from './speech.js';
-import { isAdmin, launchElevated, relaunchAsAdminIfNeeded } from './elevate.js';
+import { isAdmin, launchElevated } from './elevate.js';
 import { PowerShellRunner } from './powershell.js';
 import { repairMyPc } from './repairPc.js';
 import { AGENT_VERSION, checkForUpdate, cleanupOldVersion } from './selfUpdate.js';
@@ -55,14 +55,20 @@ function consoleUi(rl: ReturnType<typeof createInterface>): ConversationUi {
 
 let windowPlan: ReturnType<typeof appWindowPlan> = null;
 
-function openBrowser(url: string) {
-  // Fenêtre d'application (Edge ou Chrome) quand c'est possible, sinon navigateur par défaut de Windows.
-  // L'adresse ne contient aucun caractère spécial du shell.
-  const fallback = () => spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-  windowPlan = appWindowPlan(url);
-  if (!windowPlan) return fallback();
-  const child = spawn(windowPlan.command, windowPlan.args, { detached: true, stdio: 'ignore' });
-  child.on('error', fallback);
+function openBrowser(url: string, connected?:()=>boolean) {
+  if(!safeBrowserUrl(url))return;
+  const fallback=()=>{
+    const browser=spawn('rundll32.exe',['url.dll,FileProtocolHandler',url],{detached:true,stdio:'ignore',windowsHide:true});
+    browser.once('error',()=>{if(connected&&!connected())notifyFatal(new Error('Le navigateur ne démarre pas. Ouvrez TechAssist depuis votre session Windows.'));});
+    browser.unref();
+  };
+  const plan=appWindowPlan(url);
+  if(!plan)return fallback();
+  windowPlan=plan;
+  const child=spawn(plan.command,plan.args,{detached:true,stdio:'ignore',windowsHide:false});
+  const guard=connected?fallbackOnUnconnected(connected,fallback):undefined;
+  child.once('error',guard?guard.onFailure:fallback);
+  child.once('exit',code=>{if(code!==0)guard?.onFailure();});
   child.unref();
 }
 
@@ -72,9 +78,19 @@ async function main() {
     process.exit(2);
   }
 
+  if(flag('visual-excel-product')){
+    const q=arg('excel-filter-request');if(!q||q.length>200||q.startsWith('-')){process.exitCode=2;return;}
+    process.exitCode=await runVisualMicrophone(false,false,false,false,q,true);return;
+  }
+  // Explicit local Excel action: never opens a file or processes a model command; native confirmation required.
+  if(flag('visual-excel-filter-local')){
+    const q=arg('excel-filter-request');
+    if(!q||q.length>200||q.startsWith('-')){console.error('Précisez une demande Excel explicite.');process.exitCode=2;return;}
+    process.exitCode=await runVisualMicrophone(false,false,false,false,q);return;
+  }
   // Recette visuelle isolée : avant mise à jour, raccourcis, droits admin, réseau et compte.
-  if (flag('visual-microphone') || flag('visual-assistance')) {
-    process.exitCode = await runVisualMicrophone(flag('visual-smoke'), flag('visual-microphone'), flag('visual-mock-screen'));
+  if (flag('visual-microphone') || flag('visual-assistance') || flag('visual-demo-fixture')) {
+    process.exitCode = await runVisualMicrophone(flag('visual-smoke'), flag('visual-microphone'), flag('visual-mock-screen'), flag('visual-demo-fixture'));
     return;
   }
 
@@ -86,8 +102,7 @@ async function main() {
   // Raccourci « Tech Assist » (Bureau + menu Démarrer) au premier lancement, avant l'élévation : le Bureau est celui de l'utilisateur.
   await installShortcuts({ version: AGENT_VERSION }).catch(() => undefined);
 
-  // Les réparations exigent les droits administrateur : on les demande une fois (fenêtre de Windows).
-  if (await relaunchAsAdminIfNeeded(process.argv)) process.exit(0);
+  // Le chat, la formation et le diagnostic restent non élevés. Les actions privilégiées sont traitées après diagnostic.
 
   // Compte rendu au serveur : seulement si l'application a une session ouverte.
   const reporters: Reporter[] = [new ConsoleReporter()];
@@ -107,7 +122,7 @@ async function main() {
   const direct = arg('skill') ?? (arg('service') ? `service:${arg('service')}` : undefined);
   if (direct === 'repair') {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    const outcome = await repairMyPc({ runner, ui: consoleUi(rl), reporter, machine });
+    const outcome = await repairMyPc({ runner, ui: consoleUi(rl), reporter, machine, isAdmin:isAdmin() });
     console.log(`\nRésultat : ${outcome.status}`);
     rl.close();
     process.exit(0);
@@ -119,7 +134,7 @@ async function main() {
       process.exit(2);
     }
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    const outcome = await runSkill(skill, { runner, ui: consoleUi(rl), reporter, machine });
+    const outcome = await runSkill(skill, { runner, ui: consoleUi(rl), reporter, machine, isAdmin:isAdmin() });
     console.log(`\nRésultat : ${outcome.status}`);
     rl.close();
     process.exit(0);
@@ -128,7 +143,7 @@ async function main() {
   // Mode conversation (par défaut) : page de chat dans le navigateur, ou terminal avec --console.
   if (flag('console')) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    const result = await converse({ runner, ui: consoleUi(rl), reporter, assistant, machine, knowledge });
+    const result = await converse({ runner, ui: consoleUi(rl), reporter, assistant, machine, knowledge, isAdmin:isAdmin() });
     console.log(`\nConversation terminée (${result.turns} demande(s)${result.handedOver ? ', technicien demandé' : ''}).`);
     rl.close();
     process.exit(0);
@@ -137,14 +152,15 @@ async function main() {
   const chat = await ChatUi.start();
   // Explicit local button, fixed executable and arguments. No arbitrary browser command.
   let visualChild: ReturnType<typeof spawn> | undefined;
-  chat.onVisual = () => {
-    if (visualChild && visualChild.exitCode === null && !visualChild.killed) return true;
+  chat.onVisual = (question) => {
+    if (visualChild && visualChild.exitCode === null && !visualChild.killed) return false;
     try {
       const isNode = /(^|[\\/])node(\.exe)?$/i.test(process.execPath);
-      const args = isNode ? [process.argv[1]!, '--visual-assistance'] : ['--visual-assistance'];
+      const entry=question?['--visual-excel-product','--excel-filter-request',question]:['--visual-assistance'];
+      const args = isNode ? [process.argv[1]!, ...entry] : entry;
       visualChild = spawn(process.execPath, args, { detached: true, windowsHide: false, stdio: 'ignore' });
       visualChild.once('error', () => { visualChild = undefined; chat.info('Impossible de lancer le guidage visuel.'); });
-      visualChild.once('close', () => { visualChild = undefined; });
+      visualChild.once('close', (code) => { visualChild = undefined; if(question)chat.info(code===0?'Filtrage réel vérifié dans Excel. Consultez le résultat affiché dans la fenêtre Excel.':'Filtrage non confirmé, annulé ou indisponible. Aucun enregistrement automatique.'); });
       visualChild.unref();
       return true;
     } catch { return false; }
@@ -156,7 +172,7 @@ async function main() {
   if (update.status === 'failed') chat.info(`Une nouvelle version de Tech Assist existe mais elle n'a pas pu s'installer (${update.reason}). Téléchargez-la de nouveau sur le site : le fichier se met ensuite à jour tout seul.`);
   if (online) chat.speaker = makeSpeaker(apiBase!, token!);
   console.log(`Ouverture de l'assistant dans votre navigateur : ${chat.url}`);
-  if (!flag('no-browser')) openBrowser(chat.url);
+  if (!flag('no-browser')) openBrowser(chat.url,()=>chat.hasConnectedWindow());
 
   // Sans session fournie en ligne de commande (cas du double-clic) : connexion par email, puis assistance couverte.
   let conversationReporter: Reporter = reporter;
@@ -247,7 +263,7 @@ async function main() {
   const progressTarget = relayTarget();
   const progress = progressTarget ? new ProgressSync(apiBase ?? DEFAULT_API_BASE, progressTarget.token, progressTarget.sessionId) : null;
   if (progress) chat.onTasks = (snapshot) => progress.update(snapshot);
-  const result = await converse({ runner, ui: chat, reporter: conversationReporter, assistant: conversationAssistant, knowledge: conversationKnowledge, machine, company: companyDeps, scope: conversationScope, autonomous: true, isAdmin: isAdmin(), requestAdmin: () => launchElevated(process.argv) });
+  const result = await converse({ runner, ui: chat, reporter: conversationReporter, assistant: conversationAssistant, knowledge: conversationKnowledge, machine, company: companyDeps, scope: conversationScope, autonomous: true, isAdmin: isAdmin(), ...(!flag('no-elevate') && flag('offline') && !online && !startedSession ? {requestAdmin:()=>launchElevated(process.argv)} : {}) });
   if (watcher) clearInterval(watcher);
   if (result.handedOver && !result.relaunched) {
     const recorded = !result.escalationFailed && (buttonHandoff ? await buttonHandoff : true);

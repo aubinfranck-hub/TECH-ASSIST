@@ -82,7 +82,7 @@ describe('sans droits administrateur (compte standard)', () => {
     const ui = new ScriptedConversation({ asks: ["je n'ai plus de son", 'non'], picks: [0] });
     await converse({ runner: new ScriptedRunner([]), ui, reporter: new Recorder(), autonomous: true, isAdmin: false, resolve: () => skill });
     expect(ran).toBe(false);
-    expect(ui.said).toContain("Windows ne m'a pas donné les droits d'administrateur");
+    expect(ui.said).not.toContain("Windows ne m'a pas donné les droits d'administrateur");
     expect(ui.said).toContain('demande les droits administrateur');
   });
 });

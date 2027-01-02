@@ -41,6 +41,8 @@ export interface AgentContext {
   friendly?: boolean;
   /** false : l'agent n'a pas les droits administrateur ; les actions qui les exigent sont mises de côté au lieu d'échouer. Absent = inconnu (on essaie). */
   isAdmin?: boolean;
+  /** Signale une action exigeant les droits après diagnostic; jamais de modification ni d'élévation implicite. */
+  onAdminRequired?: (title:string)=>void;
   /**
    * Avant de passer la main : l'assistant en ligne (IA) cherche avec le client quand les vérifications automatiques n'ont rien réglé.
    * Renvoie true si le client dit que c'est réglé. Absent = passage de main direct.
@@ -176,6 +178,7 @@ async function runCore(skill: Skill, ctx: AgentContext, trace: Trace): Promise<O
     for (const action of fresh) {
       attempted.add(key(action));
       if (ctx.isAdmin === false && action.requiresAdmin) {
+        ctx.onAdminRequired?.(action.title);
         // Sans droits administrateur, Windows refuserait : on ne tente pas, on le dit simplement.
         declinedAny = true;
         trace.actions.push({ title: action.title, result: 'declined' });
