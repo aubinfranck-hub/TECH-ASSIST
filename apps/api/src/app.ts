@@ -7,6 +7,7 @@ import helmet from 'helmet';
 
 import { adminRouter } from './routes/admin.js';
 import { appRouter } from './routes/app.js';
+import { createVisualRouter } from './routes/visualGuide.js';
 import { companyRouter } from './routes/company.js';
 import { companyAuthRouter } from './routes/companyAuth.js';
 import { diagnosticsRouter } from './routes/diagnostics.js';
@@ -28,7 +29,7 @@ import { sessionsRouter } from './routes/sessions.js';
 import { technicianAuthRouter } from './routes/technicianAuth.js';
 import { technicianConsoleRouter } from './routes/technicianConsole.js';
 
-export function createApp() {
+export function createApp(options: { visualFetch?: typeof fetch } = {}) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -50,6 +51,7 @@ export function createApp() {
     }),
   );
   // Seule la route de chat accepte une capture d'écran jointe (réduite par l'agent, 800 000 caractères au plus en base64).
+  app.use('/api/app/visual/analyze', express.json({ limit: '430kb' }));
   app.use('/api/app/sessions/:id/chat', express.json({ limit: '1mb' }));
   app.use('/api/sessions/:id/chat', express.json({ limit: '1mb' }));
   // Corps brut conservé : la signature du prestataire de paiement se vérifie sur les octets exacts reçus.
@@ -95,6 +97,7 @@ export function createApp() {
   app.use('/api/orders', ordersRouter);
   app.use('/api', emailVerificationRouter);
   app.use('/api', paymentsRouter);
+  app.use('/api', createVisualRouter(options.visualFetch));
   app.use('/api', appRouter);
   app.use('/api', knowledgeRouter);
   app.use('/api', partnerRouter);

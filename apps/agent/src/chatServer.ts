@@ -127,6 +127,8 @@ export class ChatUi implements ConversationUi {
   url = '';
   /** Appelé quand le client demande un technicien. */
   onHandoff?: () => void;
+  /** Local explicit user gesture, fixed visual assistant only. */
+  onVisual?: () => boolean;
   /** Appelé à chaque changement de l'état des tâches (sert à tenir le technicien au courant). */
   onTasks?: (snapshot: { items: TaskView[]; complete: boolean }) => void;
 
@@ -547,7 +549,7 @@ export class ChatUi implements ConversationUi {
       return;
     }
 
-    if (req.method === 'POST' && (url.pathname === '/reply' || url.pathname === '/handoff' || url.pathname === '/attach' || url.pathname === '/speak')) {
+    if (req.method === 'POST' && (url.pathname === '/reply' || url.pathname === '/handoff' || url.pathname === '/attach' || url.pathname === '/speak' || url.pathname === '/visual')) {
       const origin = req.headers.origin;
       if (origin !== undefined && origin !== `http://127.0.0.1:${this.port}` && origin !== `http://localhost:${this.port}`) {
         res.writeHead(403).end();
@@ -569,6 +571,14 @@ export class ChatUi implements ConversationUi {
       });
       req.on('end', () => {
         if (tooLarge) return;
+        if (url.pathname === '/visual') {
+          if (this.closed || this.abandoned || this.handoff || !this.onVisual) return void res.writeHead(409).end();
+          try {
+            const parsed=JSON.parse(body) as Record<string,unknown>;
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length) return void res.writeHead(400).end();
+            return void res.writeHead(this.onVisual() ? 202 : 503).end();
+          } catch { return void res.writeHead(400).end(); }
+        }
         if (url.pathname === '/handoff') {
           this.requestHandoff();
           res.writeHead(204).end();
@@ -657,6 +667,8 @@ body { margin:0; font:16px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,sans-s
 .helpcode span { font-size:11px; font-weight:700; color:var(--muted,#64748b); text-transform:uppercase; letter-spacing:.06em; }
 .helpcode strong { font-size:24px; font-weight:900; letter-spacing:.14em; font-variant-numeric:tabular-nums; color:#0f172a; }
 #handoff { display:inline-flex; align-items:center; gap:8px; background:transparent; color:var(--ink); border:1px solid var(--line); border-radius:999px; padding:9px 16px; font:inherit; font-size:.88rem; font-weight:600; cursor:pointer; white-space:nowrap; transition:border-color .15s,color .15s; }
+#visual-assist { background:var(--brand); color:white; border:1px solid var(--brand); border-radius:999px; padding:9px 14px; font:inherit; font-size:.88rem; font-weight:700; cursor:pointer; white-space:nowrap; }
+#visual-assist:disabled { background:#e2e8f0; color:#475569; border-color:#e2e8f0; }
 #handoff:hover { border-color:var(--brand); color:var(--brand); }
 #handoff .ic { width:18px; height:18px; }
 
@@ -807,7 +819,7 @@ button.act:hover { filter:brightness(.94); } button.act:active { transform:trans
 button.yes { background:var(--ok); } button.no { background:transparent; color:var(--no); border:1px solid var(--no); }
 button.opt { background:var(--card); color:var(--ink); border:1px solid var(--line); text-align:left; justify-content:flex-start; flex-basis:100%; font-weight:500; }
 button.opt:hover { border-color:var(--brand); filter:none; }
-button.act:focus-visible, #handoff:focus-visible, input:focus-visible, .attach button:focus-visible, .chips button:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+button.act:focus-visible, #visual-assist:focus-visible, #handoff:focus-visible, input:focus-visible, .attach button:focus-visible, .chips button:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
 form { display:flex; gap:12px; flex-wrap:wrap; }
 input[type=text] { flex:1; min-width:0; min-height:50px; padding:8px 14px; border-radius:12px; border:1px solid var(--line); font:inherit; background:var(--card); color:var(--ink); }
 input[type=text]:focus { border-color:var(--brand); }
@@ -862,6 +874,7 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
 </div>
 <div class="grow"></div>
 <div class="helpcode" id="helpcode" hidden><span>Votre numéro d'aide</span><strong id="helpcodeval"></strong></div>
+<button id="visual-assist" type="button">Guidage visuel</button>
 <button id="handoff" type="button"><svg class="ic" aria-hidden="true"><use href="#i-headset"/></svg><span>Parler à un technicien</span></button>
 </header>
 <div class="body">
@@ -1321,6 +1334,10 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
     else if (ev.type === 'resolved') { if (current === ev.id) { clearControls(); current = null; showTyping(); } }
     else if (ev.type === 'ended') { chatEnded = true; hideTyping(); bubble('note', ev.text); clearControls(); setStep(4); es.close(); }
     syncBusy();
+  };
+  document.getElementById('visual-assist').onclick = function () {
+    var button=this;button.disabled=true;
+    post('/visual',{}).then(function(r){button.textContent=r.ok?'Ouverture demandée':'Indisponible';}).catch(function(){button.textContent='Indisponible';}).finally(function(){setTimeout(function(){button.textContent='Guidage visuel';button.disabled=false;},2500);});
   };
   document.getElementById('handoff').onclick = function () { post('/handoff'); };
 })();

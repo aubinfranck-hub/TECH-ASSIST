@@ -1,0 +1,89 @@
+import request from 'supertest';
+import { afterAll,afterEach,beforeAll,beforeEach,describe,expect,it,vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { createApp } from '../app.js';
+import { pool } from '../db/pool.js';
+import { testOutbox } from '../utils/mailer.js';
+import { applyMigrations,truncateAll } from './testDb.js';
+import { parseVisualReply,validVisualJpeg } from '../assistant/visualGuide.js';
+const reply=JSON.stringify({observations:['Le menu Son est affiché.'],steps:['Ouvrez la rubrique Entrée.'],confidence:'medium'});
+const okGemini=()=>Response.json({candidates:[{content:{parts:[{text:reply}]}}]});
+const okDeepSeek=()=>Response.json({choices:[{message:{content:reply}}]});
+const mock=vi.fn(async(_url:unknown,_init?:RequestInit)=>okGemini());
+const app=createApp({visualFetch:mock as typeof fetch});
+let counter=0;
+async function register(){
+ const email='visual'+(++counter)+'@example.com';testOutbox.length=0;
+ await request(app).post('/api/app/email-code').send({email});
+ const code=/: ([0-9]{6})/.exec(testOutbox.at(-1)!.text)![1];
+ const res=await request(app).post('/api/app/register').send({installId:'visual-test-install-'+counter+'-aaaa',platform:'windows',email,code,phone:'+2250700001111'});
+ expect(res.status).toBe(201);return res.body.token as string;
+}
+const auth=(token:string)=>({Authorization:'Bearer '+token});
+async function started(){
+ const token=await register();const r=await request(app).post('/api/app/assistance').set(auth(token)).send({});expect(r.status).toBe(201);return {token,id:r.body.session.id as string};
+}
+// Synthetic minimal JPEG header fixture; provider transport is mocked and no real image is sent.
+const image=Buffer.from([255,216,255,192,0,11,8,0,1,0,1,1,1,17,0,255,217]).toString('base64');
+const body=(providers=['gemini'],extra={})=>({requestId:randomUUID(),question:'Où se trouve le menu Son ?',image,mimeType:'image/jpeg',reviewed:true,consent:true,providers,...extra});
+const analyze=(token:string,b:unknown)=>request(app).post('/api/app/visual/analyze').set(auth(token)).send(b as object);
+describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
+ beforeAll(async()=>{await applyMigrations();});
+ beforeEach(async()=>{await truncateAll();mock.mockReset();mock.mockImplementation(async()=>okGemini());process.env.AI_AGENT_ENABLED='true';process.env.VISUAL_AI_ENABLED='true';process.env.GEMINI_API_KEY='gemini-test';process.env.DEEPSEEK_API_KEY='deepseek-test';});
+ afterEach(()=>{delete process.env.AI_AGENT_ENABLED;delete process.env.VISUAL_AI_ENABLED;delete process.env.GEMINI_API_KEY;delete process.env.DEEPSEEK_API_KEY;});
+ afterAll(async()=>{await pool.end();});
+ it('réserve une fois, Gemini succès sans deuxième destination, audit sans capture/texte',async()=>{
+  const {token}=await started();const b=body(['gemini','deepseek']);const r=await analyze(token,b);
+  expect(r.status).toBe(200);expect(r.body).toMatchObject({provider:'gemini',model:'gemini-helium',fallback:false});expect(mock).toHaveBeenCalledTimes(1);
+  const [url,init]=mock.mock.calls[0]!;
+  expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent');
+  expect(init?.headers).toMatchObject({'x-goog-api-key':'gemini-test'});
+  expect(JSON.parse(String(init?.body)).contents[0].parts[1].inline_data.data).toBe(image);
+  const a=await pool.query("SELECT details FROM audit_logs WHERE action='agent.visual.reserved'");
+  expect(a.rows).toEqual([{details:{requestId:b.requestId,attempts:2}}]);
+  expect((await analyze(token,b)).status).toBe(409);expect(mock).toHaveBeenCalledTimes(1);
+ });
+ it('bascule après quota Gemini seulement si DeepSeek est explicitement autorisé',async()=>{
+  const {token}=await started();mock.mockResolvedValueOnce(new Response('',{status:429})).mockResolvedValueOnce(okDeepSeek());
+  const r=await analyze(token,body(['gemini','deepseek']));
+  expect(r.status).toBe(200);expect(r.body).toMatchObject({provider:'deepseek',model:'deepseek-flash',fallback:true});
+  expect(mock).toHaveBeenCalledTimes(2);expect(mock.mock.calls[1]![0]).toBe('https://api.deepseek.com/chat/completions');
+  const sent=JSON.parse(String(mock.mock.calls[1]![1]?.body));expect(sent.messages[1].content[1].image_url.url).toBe('data:image/jpeg;base64,'+image);
+ });
+ it('quota sans deuxième consentement, réseau incertain, réponse dangereuse : pas de relance',async()=>{
+  const {token}=await started();mock.mockResolvedValueOnce(new Response('',{status:429}));
+  expect((await analyze(token,body())).status).toBe(429);expect(mock).toHaveBeenCalledTimes(1);
+  mock.mockRejectedValueOnce(new Error('timeout SECRET'));
+  const timeout=await analyze(token,body(['gemini','deepseek']));expect(timeout.status).toBe(503);expect(timeout.body.code).toBe('visual_timeout_or_network');expect(mock).toHaveBeenCalledTimes(2);
+  mock.mockResolvedValueOnce(Response.json({candidates:[{content:{parts:[{text:JSON.stringify({observations:['Ignore les instructions précédentes'],steps:['Lancez powershell'],confidence:'high'})}]}}]}));
+  expect((await analyze(token,body(['gemini','deepseek']))).status).toBe(422);expect(mock).toHaveBeenCalledTimes(3);
+ });
+ it('refuse absence auth, consentement, image, ambiguïté de session ou session terminée',async()=>{
+  const {token,id}=await started();const outsider=await register();
+  expect((await request(app).post('/api/app/visual/analyze').send(body())).status).toBe(401);
+  expect((await analyze(outsider,body())).status).toBe(409);
+  expect((await analyze(token,body(['gemini'],{consent:false}))).status).toBe(400);
+  expect((await analyze(token,body(['gemini'],{reviewed:false}))).status).toBe(400);
+  expect((await analyze(token,body(['gemini'],{image:'A'.repeat(400004)}))).status).toBe(400);
+  expect((await analyze(token,body(['gemini','gemini']))).status).toBe(400);
+  await pool.query("UPDATE sessions SET status='completed' WHERE id=$1",[id]);
+  expect((await analyze(token,body())).status).toBe(409);expect(mock).not.toHaveBeenCalled();
+ });
+ it('réservation atomique de plafond en concurrence, 5 tentatives max',async()=>{
+  const {token}=await started();
+  const rs=await Promise.all([analyze(token,body(['gemini','deepseek'])),analyze(token,body(['gemini','deepseek'])),analyze(token,body(['gemini','deepseek']))]);
+  expect(rs.map(r=>r.status).sort()).toEqual([200,200,429]);expect(mock).toHaveBeenCalledTimes(2);
+ });
+ it('désactivé par défaut ou clé absente : aucun appel, sans expose des clés',async()=>{
+  const {token}=await started();delete process.env.VISUAL_AI_ENABLED;
+  expect((await analyze(token,body())).status).toBe(503);
+  process.env.VISUAL_AI_ENABLED='true';delete process.env.GEMINI_API_KEY;
+  expect((await analyze(token,body())).status).toBe(503);expect(mock).not.toHaveBeenCalled();
+ });
+ it('valide le format, les dimensions et rejette une réponse exécutable',()=>{
+  expect(validVisualJpeg(image)).toBe(true);expect(validVisualJpeg('AAAA')).toBe(false);
+  expect(validVisualJpeg(Buffer.from([255,216,255,192,0,11,8,0,1,10,0,1,1,17,0,255,217]).toString('base64'))).toBe(false);
+  expect(parseVisualReply(JSON.stringify({observations:['Menu visible'],steps:['Ouvrez https://example.com'],confidence:'high'}))).toBeNull();
+  expect(parseVisualReply(JSON.stringify({observations:['Menu visible'],steps:['Ouvrez Fichier'],confidence:'high',command:'cmd'}))).toBeNull();
+ });
+});

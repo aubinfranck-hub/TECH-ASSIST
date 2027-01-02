@@ -25,6 +25,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --workspace apps/agent --include-workspace-root
+      - name: Son Windows (collecte COM lecture seule et non-régression)
+        run: npm run test --workspace apps/agent -- src/__tests__/sound.test.ts src/__tests__/agent.test.ts src/__tests__/sound.pwsh.test.ts
       - name: Empaqueter en un seul fichier
         shell: bash
         run: npx --yes esbuild@0.24.0 apps/agent/src/cli.ts --bundle --platform=node --format=cjs --target=node22 --outfile=agent.cjs "--define:__AGENT_VERSION__=\"${AGENT_VERSION}\""
@@ -58,6 +60,21 @@ jobs:
           code=0
           ./tech-assist-agent-console.exe --skill inconnu --no-elevate || code=$?
           test "$code" -eq 2
+      - name: Recette de la fenêtre native microphone (exécutable réel, lecture seule)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-assistance','--visual-smoke','--visual-mock-screen' -Wait -PassThru -RedirectStandardOutput visual-out.txt -RedirectStandardError visual-err.txt
+          Get-Content visual-out.txt, visual-err.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0 -or -not (Select-String -Path visual-out.txt -Pattern 'VISUAL_MICROPHONE_SMOKE_OK' -Quiet)) { throw "Recette visuelle non validée" }
+          foreach ($s in @('microphone','audio','disk')) { if (-not (Test-Path "techassist-visual-$s.png") -or -not (Select-String -Path visual-out.txt -Pattern "VISUAL_SCENARIO_OK $s" -Quiet)) { throw "Recette du scénario $s non confirmée" } }
+          $g = Start-Process -FilePath .\tech-assist-agent.exe -ArgumentList '--visual-assistance','--visual-smoke','--visual-mock-screen' -Wait -PassThru -RedirectStandardOutput visual-gui-out.txt -RedirectStandardError visual-gui-err.txt
+          Get-Content visual-gui-out.txt, visual-gui-err.txt -ErrorAction SilentlyContinue
+          if ($g.ExitCode -ne 0 -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_MICROPHONE_SMOKE_OK' -Quiet)) { throw "Recette visuelle GUI non validée" }
+          foreach ($s in @('microphone','audio','disk')) { if (-not (Select-String -Path visual-gui-out.txt -Pattern "VISUAL_SCENARIO_OK $s" -Quiet)) { throw "Recette GUI du scénario $s non confirmée" } }
+          if (-not (Select-String -Path visual-out.txt -Pattern 'VISUAL_BRIDGE_MOCK_OK' -Quiet) -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_BRIDGE_MOCK_OK' -Quiet)) { throw 'Pont visuel mock non confirmé' }
+          if (-not (Test-Path techassist-visual-contextuel.png)) { throw 'Capture du guidage contextuel simulé absente' }
+          if (-not (Select-String -Path visual-out.txt -Pattern 'VISUAL_UTF8_BRANDING_OK' -Quiet) -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_UTF8_BRANDING_OK' -Quiet)) { throw 'UTF8 ou branding client non confirmé' }
+          Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-assistance','if errorlevel 1 pause'
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
       - name: Manifeste de mise à jour
         shell: bash
@@ -68,6 +85,21 @@ jobs:
           fs.writeFileSync('latest.json',JSON.stringify({version:process.env.AGENT_VERSION,files:{'tech-assist-agent.exe':{sha256:h('tech-assist-agent.exe')},'tech-assist-agent-console.exe':{sha256:h('tech-assist-agent-console.exe')}}},null,2));
           "
           cat latest.json
+      - name: Artefact de recette PR (jamais la release de production)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-techassist-publication-recette
+          path: |
+            tech-assist-agent.exe
+            tech-assist-agent-console.exe
+            latest.json
+            Ouvrir-Assistance-Visuelle.cmd
+            techassist-visual-microphone.png
+            techassist-visual-audio.png
+            techassist-visual-disk.png
+            techassist-visual-contextuel.png
+          if-no-files-found: error
       - name: Publier
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
