@@ -31,6 +31,7 @@ const APPS = [
 ] as const;
 
 const FAQ = [
+  ['Quelle différence entre les deux modes ?', 'L’assistance automatisée s’appuie sur le programme pour diagnostiquer, répondre et proposer les corrections compatibles avec votre accord. L’assistance personnalisée met un technicien humain à votre disposition selon votre formule et les disponibilités. Vous pouvez passer de l’une à l’autre si le parcours le permet.'],
   ['Comment commencer ?', 'Téléchargez la version actuellement publiée pour votre appareil. Ouvrez-la, suivez le parcours proposé et décrivez votre problème. Le site permet également de suivre votre demande par numéro d’aide.'],
   ['Les nouveaux parcours sont-ils déjà disponibles ?', 'L’aide aux applications, la formation intégrée et le nouveau guidage visuel Windows sont présentés en aperçu de recette. Ils ne sont pas encore dans le téléchargement public ; ils seront annoncés lors de la publication de la nouvelle version.'],
   ['Est-ce que c’est gratuit ?', 'Le lancement gratuit reste annoncé pour l’assistance actuelle. Les modalités et tarifs applicables seront communiqués avant toute prestation payante.'],
@@ -113,10 +114,22 @@ export function HomePage() {
         <div className="ta-container relative grid items-center gap-9 py-14 lg:grid-cols-[.9fr_1.1fr] lg:gap-14 lg:py-20">
           <div className="min-w-0">
             <p className="inline-flex items-center gap-2 rounded-full border border-[#fecaca] bg-[#fff5f5] px-3 py-2 text-xs font-extrabold uppercase tracking-wide text-[#a31c21]"><Icon name="shield" className="h-4 w-4"/> Un produit NTIC STRATEGY</p>
-            <h1 className="mt-5 max-w-2xl font-display text-[2.65rem] font-extrabold leading-[1.03] text-slate-950 sm:text-5xl xl:text-[3.65rem]">Votre assistance informatique, <span className="text-[#cb2027]">à chaque étape.</span></h1>
-            <p className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">Dépanner votre appareil, apprendre un logiciel ou demander l’aide d’un technicien : TechAssist vous accompagne. Découvrez aussi notre nouveau guidage écrit en préparation pour Windows.</p>
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row"><a href={WINDOWS_URL} className="ta-button-primary gap-2"><Icon name="download" className="h-5 w-5"/> Télécharger Windows</a><a href="#applications" className="ta-button-secondary gap-2">Découvrir les applications <Icon name="arrow" className="h-4 w-4"/></a></div>
-            <p className="mt-3 text-xs leading-5 text-slate-500">Téléchargement de la version publiée • Nouveaux parcours Windows en recette</p>
+            <h1 className="mt-5 max-w-2xl font-display text-[2.65rem] font-extrabold leading-[1.03] text-slate-950 sm:text-5xl xl:text-[3.65rem]">Assistance informatique <span className="text-[#cb2027]">automatisée ou personnalisée.</span></h1>
+            <p className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">Deux modes, un seul outil : TechAssist analyse et guide automatiquement, ou un technicien vous accompagne personnellement. Dépannage, aide aux logiciels et formation s'inscrivent dans ces deux parcours.</p>
+            <div className="mt-7 grid gap-3 sm:grid-cols-2" aria-label="Choisir un mode d’assistance">
+              <article className="flex min-w-0 flex-col rounded-2xl border-2 border-[#cb2027] bg-[#fff5f5] p-4 shadow-card">
+                <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-[#cb2027] text-white"><Icon name="diagnostic"/></span>
+                <h2 className="text-lg font-extrabold leading-tight text-slate-950">Assistance automatisée</h2>
+                <p className="mt-2 flex-1 text-sm leading-5 text-slate-700">Diagnostic, réponses et corrections compatibles avec votre accord sur Windows.</p>
+                <a href="#automatisee" className="mt-4 inline-flex items-center gap-2 text-sm font-extrabold text-[#a31c21] underline underline-offset-4">Découvrir l’assistance automatisée <Icon name="arrow" className="h-4 w-4 shrink-0"/></a>
+              </article>
+              <article className="flex min-w-0 flex-col rounded-2xl border border-slate-300 bg-white p-4 shadow-card">
+                <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white"><Icon name="support"/></span>
+                <h2 className="text-lg font-extrabold leading-tight text-slate-950">Assistance personnalisée</h2>
+                <p className="mt-2 flex-1 text-sm leading-5 text-slate-700">Un technicien humain vous accompagne, selon votre formule ou votre demande.</p>
+                <a href="#personnalisee" className="mt-4 inline-flex items-center gap-2 text-sm font-extrabold text-slate-800 underline underline-offset-4">Découvrir l’assistance personnalisée <Icon name="arrow" className="h-4 w-4 shrink-0"/></a>
+              </article>
+            </div>
             <div className="mt-5 rounded-2xl border border-red-100 bg-[#fff5f5] p-4">
               <Link to="/session" className="inline-flex items-center gap-2 text-sm font-extrabold text-[#a31c21] underline underline-offset-4"><Icon name="phone" className="h-5 w-5"/> Accéder à mon assistance sur mobile <Icon name="arrow" className="h-4 w-4"/></Link>
               <p className="mt-2 text-xs leading-5 text-slate-700">Avec votre numéro d’aide existant. Option audio facultative en préparation sur le web mobile, selon le navigateur et les voix locales disponibles. Pas d’accès sans session.</p>
@@ -126,9 +139,37 @@ export function HomePage() {
           <ProductPreview/>
         </div>
       </section>
+      <section id="modes" className="ta-container scroll-mt-24 py-14 sm:py-20">
+        <p className="ta-eyebrow">DEUX MODES D’ASSISTANCE</p>
+        <h2 className="mt-3 max-w-3xl text-3xl font-extrabold text-slate-950 sm:text-4xl">Comment souhaitez-vous être accompagné ?</h2>
+        <p className="mt-3 max-w-3xl text-base leading-7 text-slate-600">Le point de départ est le même : ouvrez TechAssist et décrivez votre besoin. Vous pouvez commencer par l'assistance automatisée et demander un technicien lorsque votre parcours le permet.</p>
+        <div className="mt-8 grid gap-5 lg:grid-cols-2">
+          <article id="automatisee" className="scroll-mt-24 overflow-hidden rounded-[1.5rem] border border-red-200 bg-white shadow-card">
+            <div className="bg-[#fff3f3] p-6 sm:p-8"><span className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-[#a31c21]"><Icon name="diagnostic" className="h-4 w-4"/> MODE 01 • LE LOGICIEL VOUS ACCOMPAGNE</span><h3 className="mt-4 text-2xl font-extrabold text-slate-950 sm:text-3xl">Assistance automatisée</h3><p className="mt-3 text-sm leading-6 text-slate-700">Le programme identifie les problèmes pris en charge, explique le diagnostic et propose une réponse ou un réglage adapté.</p></div>
+            <div className="p-6 sm:p-8"><ul className="space-y-3 text-sm leading-6 text-slate-700">
+              {['Diagnostic local Windows : lecture des informations utiles, selon la compétence disponible.', 'Réponses écrites et formation guidée : avancez à votre rythme.', 'Corrections ciblées compatibles : avec l’accord prévu dans la session et les droits nécessaires. Le diagnostic seul ne modifie rien.', 'Relecture du résultat et passage possible à un technicien selon le parcours.'].map(item=><li key={item} className="flex gap-2"><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0 text-[#cb2027]"/>{item}</li>)}
+              </ul>
+              <div className="mt-6 rounded-2xl border border-red-100 bg-[#fff5f5] p-4"><p className="text-xs font-extrabold uppercase tracking-wide text-[#a31c21]">Exemple concret • le son ne fonctionne plus</p><ol className="mt-3 space-y-2 text-sm leading-6 text-slate-700"><li>1. TechAssist vérifie les réglages audio lisibles.</li><li>2. Il peut proposer de désactiver la sourdine si elle est confirmée, avec accord.</li><li>3. Il relit le réglage ; vous confirmez si le son fonctionne. Sinon, vous demandez une aide humaine.</li></ol></div>
+              <a href={WINDOWS_URL} className="ta-button-primary mt-6 w-full gap-2"><Icon name="download" className="h-5 w-5"/> Télécharger Windows</a><a href="#telecharger" className="mt-3 block text-center text-xs font-bold text-[#a31c21] underline underline-offset-4">Android et autres options de téléchargement</a>
+              <p className="mt-4 text-xs leading-5 text-slate-500">Version publiée : capacités selon appareil et offre. Le nouvel espace de guidage visuel et de formation Windows présenté sur ce site reste en préparation.</p>
+            </div>
+          </article>
+          <article id="personnalisee" className="scroll-mt-24 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-card">
+            <div className="bg-[#171b26] p-6 text-white sm:p-8"><span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-bold text-slate-100"><Icon name="support" className="h-4 w-4"/> MODE 02 • UN TECHNICIEN VOUS ACCOMPAGNE</span><h3 className="mt-4 text-2xl font-extrabold sm:text-3xl">Assistance personnalisée</h3><p className="mt-3 text-sm leading-6 text-slate-200">Un technicien humain prend en compte votre situation, échange avec vous et vous accompagne dans la résolution du problème.</p></div>
+            <div className="p-6 sm:p-8"><ul className="space-y-3 text-sm leading-6 text-slate-700">
+              {['Décrivez votre besoin dans l’application et demandez un technicien selon votre formule.', 'Suivez la demande grâce à votre numéro d’aide existant.', 'Échangez avec le technicien, qui peut proposer une intervention à distance si nécessaire.', 'Partage d’écran et contrôle à distance avec votre accord ; vous pouvez arrêter la session.'].map(item=><li key={item} className="flex gap-2"><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0 text-slate-800"/>{item}</li>)}
+              </ul>
+              <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs font-extrabold uppercase tracking-wide text-slate-700">Exemple concret • Outlook ne se synchronise plus</p><ol className="mt-3 space-y-2 text-sm leading-6 text-slate-700"><li>1. Vous décrivez le souci et demandez un technicien dans l'application.</li><li>2. Le technicien examine les informations que vous choisissez de communiquer et vous explique la suite.</li><li>3. Si une intervention à distance est nécessaire, vous choisissez de l'autoriser ou non, puis vérifiez le résultat.</li></ol></div>
+              <a href="#telecharger" className="ta-button mt-6 w-full gap-2 bg-slate-900 text-white hover:bg-slate-800"><Icon name="support" className="h-5 w-5"/> Démarrer une demande dans l’application</a><Link to="/session" className="mt-3 block text-center text-xs font-bold text-slate-800 underline underline-offset-4">J’ai déjà un numéro d’aide</Link>
+              <p className="mt-4 text-xs leading-5 text-slate-500">La prise en charge humaine dépend de votre formule et de la disponibilité des techniciens. Ce bouton mène au téléchargement existant, pas à une réservation automatique.</p>
+            </div>
+          </article>
+        </div>
+        <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-700"><Icon name="shield" className="h-6 w-6 shrink-0 text-[#cb2027]"/><p className="min-w-0 flex-1"><strong>Vous gardez le contrôle.</strong> Ni réparation garantie ni intervention à distance sans le parcours de consentement prévu.</p></div>
+      </section>
       <section id="services" className="ta-container py-14 sm:py-20 scroll-mt-24">
-        <p className="ta-eyebrow">VOTRE ASSISTANT AU QUOTIDIEN</p>
-        <h2 className="mt-3 max-w-2xl text-3xl font-extrabold text-slate-950 sm:text-4xl">Quatre façons de vous accompagner</h2>
+        <p className="ta-eyebrow">USAGES TRANSVERSAUX • LES DEUX MODES</p>
+        <h2 className="mt-3 max-w-2xl text-3xl font-extrabold text-slate-950 sm:text-4xl">Dépannage, logiciels et formation</h2>
         <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{SERVICES.map((item) => <article key={item.title} className="ta-card flex min-w-0 flex-col p-5 sm:p-6"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fff0f0] text-[#cb2027]"><Icon name={item.icon}/></span><h3 className="mt-4 text-xl font-extrabold text-slate-950">{item.title}</h3><p className="mt-2 flex-1 text-sm leading-6 text-slate-600">{item.text}</p><p className="mt-5 border-t border-slate-100 pt-3 text-xs font-bold text-[#a31c21]">{item.state}</p></article>)}</div>
         <div className="mt-10 flex items-end justify-between gap-4">
           <div><p className="ta-eyebrow">UNE AIDE À VISAGE HUMAIN</p><h3 className="mt-2 text-2xl font-extrabold text-slate-950 sm:text-3xl">Votre quotidien, mieux accompagné</h3></div>
@@ -153,7 +194,7 @@ export function HomePage() {
           <div><p className="ta-eyebrow">UNE ASSISTANCE À VOTRE RYTHME</p><h2 className="mt-3 text-3xl font-extrabold text-slate-950 sm:text-4xl">Comment commencer ?</h2>
             <ol className="mt-6 space-y-4">{[
               ['Téléchargez et ouvrez', 'Choisissez Windows ou Android. Le parcours de l’application vous permet de démarrer et de retrouver votre numéro d’aide.'],
-              ['Décrivez votre problème', 'Écrivez ce que vous souhaitez résoudre. Pour les nouveaux guides Windows, le parcours local explique les étapes sans appel IA.'],
+              ['Décrivez votre problème', 'Choisissez l’assistance automatisée ou demandez un technicien selon votre parcours. Pour les nouveaux guides Windows, le parcours local explique les étapes sans appel IA.'],
               ['Vérifiez et gardez la main', 'Suivez les consignes. Demandez une assistance humaine si le parcours le permet, et validez les interventions nécessaires.'],
             ].map(([title, text], i) => <li key={title} className="flex gap-4 rounded-2xl border border-slate-200 bg-white p-4"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#cb2027] font-extrabold text-white">{i+1}</span><div><h3 className="font-extrabold text-slate-950">{title}</h3><p className="mt-1 text-sm leading-6 text-slate-600">{text}</p></div></li>)}</ol>
           </div>
@@ -161,7 +202,7 @@ export function HomePage() {
         </div>
       </section>
       <section id="telecharger" className="scroll-mt-24 bg-[#171b26] text-white">
-        <div className="ta-container py-14 sm:py-16"><p className="text-xs font-extrabold uppercase tracking-widest text-red-300">VERSION PUBLIÉE</p><h2 className="mt-3 text-3xl font-extrabold sm:text-4xl">Téléchargez TechAssist</h2><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">L’ancien parcours d’assistance reste disponible. Les nouveaux guides Windows présentés ci-dessus seront annoncés à leur publication ; ils ne figurent pas encore dans ces téléchargements.</p>
+        <div className="ta-container py-14 sm:py-16"><p className="text-xs font-extrabold uppercase tracking-widest text-red-300">VERSION PUBLIÉE</p><h2 className="mt-3 text-3xl font-extrabold sm:text-4xl">Téléchargez TechAssist</h2><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">Les deux parcours d’assistance dépendent de votre appareil et de votre formule. Les nouveaux guides Windows présentés ci-dessus seront annoncés à leur publication ; ils ne figurent pas encore dans ces téléchargements.</p>
           <div className="mt-7 grid gap-4 md:grid-cols-3">{[
             { title: 'Windows', text: 'Le programme d’assistance pour ordinateur. Ouvrez le fichier .exe téléchargé et suivez les instructions.', href: WINDOWS_URL, action: 'Télécharger pour Windows', icon: 'screen' as const },
             { title: 'Android', text: 'L’application d’assistance pour téléphone Android. Le fichier APK provient du canal de téléchargement existant.', href: ANDROID_URL, action: 'Télécharger pour Android', icon: 'phone' as const },
