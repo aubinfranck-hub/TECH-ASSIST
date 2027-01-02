@@ -30,7 +30,7 @@ const analyze=(token:string,b:unknown)=>request(app).post('/api/app/visual/analy
 describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
  beforeAll(async()=>{await applyMigrations();});
  beforeEach(async()=>{await truncateAll();mock.mockReset();mock.mockImplementation(async()=>okGemini());process.env.AI_AGENT_ENABLED='true';process.env.VISUAL_AI_ENABLED='true';process.env.GEMINI_API_KEY='gemini-test';process.env.DEEPSEEK_API_KEY='deepseek-test';});
- afterEach(()=>{delete process.env.AI_AGENT_ENABLED;delete process.env.VISUAL_AI_ENABLED;delete process.env.GEMINI_API_KEY;delete process.env.DEEPSEEK_API_KEY;});
+ afterEach(()=>{delete process.env.AI_AGENT_ENABLED;delete process.env.VISUAL_AI_ENABLED;delete process.env.VISUAL_CONTEXT_AI_ENABLED;delete process.env.GEMINI_API_KEY;delete process.env.DEEPSEEK_API_KEY;});
  afterAll(async()=>{await pool.end();});
  it('réserve une fois, Gemini succès sans deuxième destination, audit sans capture/texte',async()=>{
   const {token}=await started();const b=body(['gemini','deepseek']);const r=await analyze(token,b);
@@ -86,4 +86,43 @@ describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
   expect(parseVisualReply(JSON.stringify({observations:['Menu visible'],steps:['Ouvrez https://example.com'],confidence:'high'}))).toBeNull();
   expect(parseVisualReply(JSON.stringify({observations:['Menu visible'],steps:['Ouvrez Fichier'],confidence:'high',command:'cmd'}))).toBeNull();
  });
+ it('DeepSeek context: authenticated reviewed exact controls only, one attempt, no title or image, no fallback',async()=>{
+  process.env.VISUAL_CONTEXT_AI_ENABLED='true';
+  const {token}=await started(),id='a'.repeat(32);
+  const b={requestId:randomUUID(),application:'excel',question:'Comment filtrer ?',controls:[{id,role:'button',label:'Filtrer'}],reviewed:true,consent:true,provider:'deepseek'};
+  const call=(token:string,body:unknown)=>request(app).post('/api/app/visual/context').set(auth(token)).send(body as object);
+  const ok=()=>Response.json({choices:[{message:{content:JSON.stringify({kind:'target',targetId:id,text:'Commande visible.',confidence:'high'})}}]});
+  mock.mockResolvedValueOnce(ok());
+  const r=await call(token,b);expect(r.status).toBe(200);expect(r.body).toEqual({kind:'target',targetId:id,text:'Commande visible.',confidence:'high'});
+  expect(mock).toHaveBeenCalledTimes(1);expect(mock.mock.calls[0]![0]).toBe('https://api.deepseek.com/chat/completions');
+  expect(mock.mock.calls[0]![1]?.headers).toMatchObject({Authorization:'Bearer deepseek-test'});
+  const payload=JSON.parse(String(mock.mock.calls[0]![1]?.body));
+  expect(payload.model).toBe('deepseek-flash');expect(payload.max_tokens).toBe(300);
+  expect(JSON.parse(payload.messages[1].content)).toEqual({application:b.application,question:b.question,controls:b.controls});
+  expect(JSON.stringify(payload)).not.toContain('data:image');
+  expect((await pool.query("SELECT details FROM audit_logs WHERE action='agent.visual.reserved'")).rows).toEqual([{details:{requestId:b.requestId,attempts:1}}]);
+  expect((await call(token,b)).status).toBe(409);expect(mock).toHaveBeenCalledTimes(1);
+  mock.mockResolvedValueOnce(new Response('',{status:429}));
+  expect((await call(token,{...b,requestId:randomUUID()})).status).toBe(429);expect(mock).toHaveBeenCalledTimes(2);
+ });
+ it('context rejects no consent, unknown/unsafe controls, private fields, disabled flag and wrong session before provider',async()=>{
+  const {token}=await started(),other=await register(),id='a'.repeat(32);
+  const b={requestId:randomUUID(),application:'word',question:'Comment ouvrir le menu ?',controls:[{id,role:'menu',label:'Fichier'}],reviewed:true,consent:true,provider:'deepseek'};
+  const call=(token:string,body:unknown)=>request(app).post('/api/app/visual/context').set(auth(token)).send(body as object);
+  expect((await call(token,b)).status).toBe(503);
+  process.env.VISUAL_CONTEXT_AI_ENABLED='true';
+  expect((await request(app).post('/api/app/visual/context').send(b)).status).toBe(401);
+  expect((await call(other,b)).status).toBe(409);
+  for(const invalid of [{...b,reviewed:false},{...b,consent:false},{...b,title:'Private'},{...b,image:'aaaa'},{...b,controls:[{...b.controls[0],value:'private'}]},{...b,controls:[{...b.controls[0],label:'Envoyer'}]},{...b,controls:[{...b.controls[0],label:'mot de passe'}]},{...b,controls:[b.controls[0],b.controls[0]]},{...b,question:'mot de passe'}]){
+   expect((await call(token,invalid)).status).toBe(400);
+  }
+  expect(mock).not.toHaveBeenCalled();
+  mock.mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({kind:'target',targetId:'b'.repeat(32),text:'Commande visible.',confidence:'high'})}}]}));
+  expect((await call(token,b)).status).toBe(422);expect(mock).toHaveBeenCalledTimes(1);
+  mock.mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({kind:'target',targetId:id,text:'Lancez powershell',confidence:'high'})}}]}));
+  expect((await call(token,{...b,requestId:randomUUID()})).status).toBe(422);expect(mock).toHaveBeenCalledTimes(2);
+  mock.mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({kind:'clarify',targetId:null,text:'Quel menu souhaitez-vous examiner ?',confidence:'low'})}}]}));
+  const clar=await call(token,{...b,requestId:randomUUID()});expect(clar.status).toBe(200);expect(clar.body.kind).toBe('clarify');
+ });
+
 });
