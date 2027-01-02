@@ -109,6 +109,9 @@ jobs:
     # Défense en profondeur : ni PR, ni push main, ni dispatch sur une autre branche.
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true
     needs: build
+    concurrency:
+      group: techassist-agent-latest-publication
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -119,6 +122,13 @@ jobs:
       - name: Vérifier le manifeste et les deux binaires
         run: |
           node -e "const fs=require('fs'),c=require('crypto');const m=JSON.parse(fs.readFileSync('latest.json','utf8'));if(!/^0\\.1\\.\\d+$/.test(m.version))throw Error('Version invalide');for(const n of ['tech-assist-agent.exe','tech-assist-agent-console.exe'])if(c.createHash('sha256').update(fs.readFileSync(n)).digest('hex')!==m.files[n]?.sha256)throw Error('Hash invalide');"
+      - name: Refuser publication d'une version égale ou plus ancienne
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir previous
+          gh release download agent-latest --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir previous
+          node -e "const fs=require('fs');const a=JSON.parse(fs.readFileSync('latest.json','utf8')).version,b=JSON.parse(fs.readFileSync('previous/latest.json','utf8')).version;const valid=v=>typeof v==='string'&&/^\\d+(\\.\\d+){1,3}$/.test(v);if(!valid(a)||!valid(b))throw Error('Version illisible : refus');const x=a.split('.').map(Number),y=b.split('.').map(Number);let cmp=0;for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d){cmp=d;break;}}if(cmp<=0)throw Error('Version non monotone : refus');"
       - name: Publication globale explicitement autorisée
         # Le même garde est volontairement répété sur l'étape qui écrit la release.
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true
