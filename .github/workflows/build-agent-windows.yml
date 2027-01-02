@@ -104,7 +104,7 @@ jobs:
             $d=Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-demo-fixture' -Wait -PassThru -RedirectStandardOutput demo-out.txt -RedirectStandardError demo-err.txt
             Get-Content demo-out.txt,demo-err.txt
             if ($d.ExitCode -ne 0 -or -not (Select-String -Path demo-out.txt -Pattern '^VISUAL_DEMO_FIXTURE_OK$' -Quiet)) { throw 'Démo locale non confirmée' }
-            foreach ($n in @('step1','step2')) { if (-not (Test-Path "techassist-visual-overlay-$n.png")) { throw "Preuve demo $n absente" } }
+            foreach ($n in @('step1','step2','result')) { if (-not (Test-Path "techassist-visual-overlay-$n.png")) { throw "Preuve demo $n absente" } }
           } finally { $env:CI=$oldCI; $env:GITHUB_ACTIONS=$oldGH }
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
       - name: Manifeste de mise à jour
@@ -136,6 +136,7 @@ jobs:
             techassist-visual-resized.png
             techassist-visual-overlay-step1.png
             techassist-visual-overlay-step2.png
+            techassist-visual-overlay-result.png
             techassist-visual-ci-step1.png
             techassist-visual-ci-step2.png
           if-no-files-found: error
