@@ -10,9 +10,11 @@ import { MICROPHONE_UI } from './visualMicrophoneUi.js';
 
 export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke,[switch]$InitialMicrophone,[switch]$MockScreen,[switch]$DemoFixture,[string]$ExcelFilterRequest='',[switch]$ExcelProduct,[switch]$ExcelConnected,[string]$InitialDemand='')\n$ErrorActionPreference='Stop'\n$source=@'\n" + MICROPHONE_CS + "\n'@\nAdd-Type -TypeDefinition $source -ErrorAction Stop\n" + LOCAL_OVERLAY_UI + '\n' + EXCEL_FILTER_UI + '\n' + MICROPHONE_UI;
 
+export function visualBridgeRequired(smoke:boolean,mock:boolean,demoFixture:boolean,excelFilterRequest?:string,excelConnected=false):boolean {return (!excelFilterRequest || excelConnected) && !demoFixture && (!smoke || mock);}
+
 export async function runVisualMicrophone(smoke = false, initialMicrophone = false, mockScreen = false, demoFixture = false, excelFilterRequest?:string,excelProduct=false,excelConnected=false,initialDemand?:string): Promise<number> {
   const mock = !excelFilterRequest && !demoFixture && smoke && mockScreen;
-  const bridge = (!excelFilterRequest || excelConnected) && !demoFixture && (!smoke || mock) ? await startVisualBridge(mock ? {token:()=> 'mock-account',fetchImpl:async(_url,init)=>{
+  const bridge = visualBridgeRequired(smoke,mock,demoFixture,excelFilterRequest,excelConnected) ? await startVisualBridge(mock ? {token:()=> 'mock-account',fetchImpl:async(_url,init)=>{
     if(String(_url).endsWith('/visual/context/status'))return Response.json({available:true,excelFilterAvailable:true});
     const b=JSON.parse(String(init?.body));
     if(String(_url).endsWith('/visual/context')){
