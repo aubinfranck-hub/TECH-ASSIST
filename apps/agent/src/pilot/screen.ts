@@ -27,7 +27,7 @@ const HEADER = `$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,UIAutomationClientsideProviders
 # Sans ces traducteurs, les menus et boutons des logiciels Windows classiques restent invisibles.
-try{[System.Windows.Automation.ClientSettings]::RegisterClientSideProviders([UIAutomationClientsideProviders.UIAutomationClientSideProviders]::ClientSideProviderDescriptionTable)}catch{}
+try{[System.Windows.Automation.ClientSettings]::RegisterClientSideProviders([UIAutomationClientsideProviders.UIAutomationClientSideProviders]::ClientSideProviderDescriptionTable)}catch{$script:err="traducteurs : "+$_.Exception.Message}
 Add-Type @'
 using System;using System.Text;using System.Runtime.InteropServices;
 public static class TaWin{
