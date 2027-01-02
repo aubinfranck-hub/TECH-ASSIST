@@ -6,7 +6,7 @@
 import type { CommandRunner } from '../types.js';
 import { BarUi, launchBar } from './bar.js';
 import { runPilot, type PilotPlanner } from './pilot.js';
-import { captureScript, highlightScript, openScript, readScreen } from './screen.js';
+import { captureScript, highlightScript, openScript, readScreen, SNAPSHOT_SCRIPT } from './screen.js';
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
@@ -43,7 +43,11 @@ export async function runSmoke(runner: CommandRunner, log: (line: string) => voi
   await new Promise((r) => setTimeout(r, 5000));
   const screen = await readScreen(runner);
   log(`Lecture : fenêtre « ${screen?.title} » (${screen?.process}), ${screen?.elements.length ?? 0} élément(s) : ${screen?.elements.slice(0, 10).map((e) => e.name).join(' | ')}`);
-  if (!screen?.elements.length) return false;
+  if (!screen?.elements.length) {
+    const raw = await runner.runPowerShell(SNAPSHOT_SCRIPT, { timeoutMs: 45_000 });
+    log(`Détail : ${raw.stdout.slice(0, 1500)} ${raw.stderr.slice(0, 1500)}`);
+    return false;
+  }
   const shot = await runner.runPowerShell(captureScript(screen.hwnd), { timeoutMs: 30_000 });
   log(`Capture : ${shot.stdout.trim().length} caractères ${shot.stderr.slice(0, 500)}`);
   const ring = await runner.runPowerShell(highlightScript(screen.hwnd, screen.elements[0]!, 'Essai', 2), { timeoutMs: 30_000 });

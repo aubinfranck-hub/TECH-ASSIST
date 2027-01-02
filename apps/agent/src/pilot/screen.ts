@@ -68,9 +68,9 @@ foreach($e in $all){
   $r=$c.BoundingRectangle;if($r.IsEmpty -or $r.Width -lt 4){continue}
   $n=[string]$c.Name;if(-not $n){continue};if($n.Length -gt 60){$n=$n.Substring(0,60)}
   [void]$list.Add(@{id=$list.Count+1;type=$type;name=$n;rid=($e.GetRuntimeId() -join '.');x=[int]$r.X;y=[int]$r.Y;w=[int]$r.Width;h=[int]$r.Height})
- }catch{}
+ }catch{$script:err=$_.Exception.Message}
 }
-@{hwnd=[int64]$script:found.h;title=$script:found.t;process=[string]$proc;elements=@($list)}|ConvertTo-Json -Depth 4 -Compress
+@{total=@($all).Count;error=[string]$script:err;hwnd=[int64]$script:found.h;title=$script:found.t;process=[string]$proc;elements=@($list)}|ConvertTo-Json -Depth 4 -Compress
 `;
 
 const int = (n: number) => {
