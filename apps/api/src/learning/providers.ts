@@ -7,7 +7,8 @@
  * par le catalogue fermé (manifest.ts) dans orchestrator.ts, puis revalidée par l'agent.
  */
 
-export type ProviderName = 'deepseek' | 'gemini' | 'claude';
+/** Qwen ne sert qu'à la vision du pilote : il n'entre pas dans les chaînes de PROVIDER_NAMES. */
+export type ProviderName = 'deepseek' | 'gemini' | 'claude' | 'qwen';
 export const PROVIDER_NAMES: readonly ProviderName[] = ['deepseek', 'gemini', 'claude'];
 
 export class ProviderError extends Error {
@@ -40,7 +41,13 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_TOKENS = 2000;
 const MAX_REPLY_CHARS = 20_000;
 
-const keyEnv: Record<ProviderName, string> = { deepseek: 'DEEPSEEK_API_KEY', gemini: 'GEMINI_API_KEY', claude: 'ANTHROPIC_API_KEY' };
+const keyEnv: Record<ProviderName, string> = { deepseek: 'DEEPSEEK_API_KEY', gemini: 'GEMINI_API_KEY', claude: 'ANTHROPIC_API_KEY', qwen: 'QWEN_API_KEY' };
+
+function keyFor(provider: ProviderName, env: Env): string | undefined {
+  const key = env[keyEnv[provider]]?.trim();
+  // Alibaba nomme aussi cette clé DASHSCOPE_API_KEY.
+  return key || (provider === 'qwen' ? env.DASHSCOPE_API_KEY?.trim() : undefined);
+}
 
 /** Nom de modèle sobre : il entre dans une adresse ou un corps de requête, jamais une valeur libre. */
 function safeModel(value: string | undefined, fallback: string): string {
@@ -50,12 +57,13 @@ function safeModel(value: string | undefined, fallback: string): string {
 
 export function modelFor(provider: ProviderName, env: Env = process.env): string {
   if (provider === 'deepseek') return safeModel(env.DEEPSEEK_MODEL, 'deepseek-chat');
+  if (provider === 'qwen') return safeModel(env.QWEN_MODEL, 'qwen3.8-flash');
   if (provider === 'gemini') return safeModel(env.LEARNING_GEMINI_MODEL ?? env.GEMINI_MODEL, 'gemini-2.5-flash');
   return safeModel(env.ANTHROPIC_MODEL, 'claude-sonnet-5-5');
 }
 
 export function providerConfigured(provider: ProviderName, env: Env = process.env): boolean {
-  return !!env[keyEnv[provider]]?.trim();
+  return !!keyFor(provider, env);
 }
 
 function chainFrom(order: string | undefined, env: Env): ProviderName[] {
@@ -84,7 +92,7 @@ export interface CallOptions {
 /** Appelle un fournisseur. Lève ProviderError (message sans clé ni contenu de la demande) en cas d'échec. */
 export async function callProvider(provider: ProviderName, req: ProviderRequest, options: CallOptions = {}): Promise<ProviderReply> {
   const env = options.env ?? process.env;
-  const apiKey = env[keyEnv[provider]]?.trim();
+  const apiKey = keyFor(provider, env);
   if (!apiKey) throw new ProviderError('clé absente', provider);
   const doFetch = options.fetchImpl ?? fetch;
   const model = modelFor(provider, env);
@@ -106,6 +114,24 @@ export async function callProvider(provider: ProviderName, req: ProviderRequest,
             { role: 'user', content: req.user },
           ],
           response_format: { type: 'json_object' },
+          temperature: 0.2,
+          max_tokens: MAX_OUTPUT_TOKENS,
+        }),
+      });
+    } else if (provider === 'qwen') {
+      const base = (env.QWEN_BASE_URL ?? 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1').replace(/\/$/, '');
+      response = await doFetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: req.system },
+            { role: 'user', content: req.image ? [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${req.image}` } }, { type: 'text', text: req.user }] : req.user },
+          ],
+          // Sans le mode « réflexion », trop lent pour guider un client.
+          enable_thinking: false,
           temperature: 0.2,
           max_tokens: MAX_OUTPUT_TOKENS,
         }),
@@ -151,7 +177,7 @@ export async function callProvider(provider: ProviderName, req: ProviderRequest,
 }
 
 function extractText(provider: ProviderName, data: Record<string, unknown>): string {
-  if (provider === 'deepseek') {
+  if (provider === 'deepseek' || provider === 'qwen') {
     const choices = data.choices as { message?: { content?: unknown } }[] | undefined;
     const content = choices?.[0]?.message?.content;
     return typeof content === 'string' ? content.trim() : '';

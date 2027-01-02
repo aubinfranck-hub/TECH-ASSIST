@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseStep, type PilotRequest } from '../assistant/pilot.js';
+import { nextPilotStep, parseStep, type PilotRequest } from '../assistant/pilot.js';
 
 const request: PilotRequest = { goal: 'régler le son', window: 'Paramètres', elements: [{ id: 1, type: 'Button', name: 'Son' }], done: [] };
 const raw = (o: object) => JSON.stringify({ say: 'ok', ...o });
@@ -14,5 +14,28 @@ describe('pilote : contrôle de la réponse de l’IA', () => {
     expect(parseStep(raw({ action: 'key', key: 'win+r' }), request)).toBeNull();
     expect(parseStep(raw({ action: 'run', element: 1 }), request)).toBeNull();
     expect(parseStep('pas du JSON', request)).toBeNull();
+  });
+});
+
+describe('pilote : choix de l’IA', () => {
+  const env = { DEEPSEEK_API_KEY: 'd', DASHSCOPE_API_KEY: 'q' };
+  function spy() {
+    const calls: { url: string; body: string }[] = [];
+    const fetchImpl = (async (url: string, init: { body: string }) => {
+      calls.push({ url, body: init.body });
+      return { ok: true, json: async () => ({ choices: [{ message: { content: raw({ action: 'done' }) } }] }) };
+    }) as unknown as typeof fetch;
+    return { calls, fetchImpl };
+  }
+  it('Qwen regarde la capture', async () => {
+    const { calls, fetchImpl } = spy();
+    await nextPilotStep({ ...request, image: '/9j/AAAA' }, { env, fetchImpl });
+    expect(calls[0]!.url).toContain('dashscope');
+    expect(calls[0]!.body).toContain('data:image/jpeg;base64,/9j/AAAA');
+  });
+  it('DeepSeek traite le texte seul', async () => {
+    const { calls, fetchImpl } = spy();
+    await nextPilotStep(request, { env, fetchImpl });
+    expect(calls[0]!.url).toContain('deepseek');
   });
 });

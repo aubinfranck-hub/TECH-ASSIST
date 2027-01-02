@@ -4,7 +4,7 @@
  * l'agent : un numéro d'élément existant, ou une destination d'une liste fermée. Jamais de commande.
  */
 import { z } from 'zod';
-import { callProvider, chatChain, type CallOptions } from '../learning/providers.js';
+import { callProvider, chatChain, providerConfigured, type CallOptions, type ProviderName } from '../learning/providers.js';
 
 export const PILOT_TARGETS = ['sound', 'network', 'bluetooth', 'display', 'printers', 'apps', 'update', 'storage', 'startup', 'mail', 'controlpanel', 'explorer', 'notepad', 'word', 'excel', 'outlook', 'browser'] as const;
 
@@ -84,9 +84,11 @@ export function parseStep(raw: string, request: PilotRequest): PilotStep | null 
 /** null : aucune IA disponible ou réponse inexploitable. */
 export async function nextPilotStep(request: PilotRequest, options: CallOptions = {}): Promise<{ step: PilotStep; model: string } | null> {
   const user = JSON.stringify({ objectif: request.goal, fenetre: request.window, elements: request.elements, deja_fait: request.done });
-  const chain = chatChain(options.env ?? process.env);
-  // Avec une capture, d'abord les IA qui voient ; DeepSeek reste en secours, sur le texte seul.
-  const ordered = request.image ? [...chain.filter((p) => p !== 'deepseek'), ...chain.filter((p) => p === 'deepseek')] : chain;
+  const env = options.env ?? process.env;
+  const chain: ProviderName[] = chatChain(env);
+  // Avec une capture, Qwen (il voit l'écran) puis Gemini ou Claude ; DeepSeek reste en secours, sur le texte seul.
+  const qwen: ProviderName[] = providerConfigured('qwen', env) ? ['qwen'] : [];
+  const ordered = request.image ? [...qwen, ...chain.filter((p) => p !== 'deepseek'), ...chain.filter((p) => p === 'deepseek')] : [...chain, ...qwen];
   for (const provider of ordered) {
     try {
       const reply = await callProvider(provider, { system: SYSTEM, user, timeoutMs: 25_000, ...(request.image && provider !== 'deepseek' ? { image: request.image } : {}) }, options);
