@@ -24,7 +24,7 @@ export function contextInput(value:unknown):ContextInput|null{
  if(!value||typeof value!=='object'||Array.isArray(value))return null;
  const v=value as Record<string,unknown>;
  if(!keys(v,['requestId','application','question','controls','previous','reviewed','consent','provider'])||v.reviewed!==true||v.consent!==true||v.provider!=='deepseek'
- ||typeof v.requestId!=='string'||!uuid.test(v.requestId)||typeof v.application!=='string'||!/^[a-z0-9][a-z0-9_.-]{0,47}$/.test(v.application)||privateOrUnsafe(v.application)
+ ||typeof v.requestId!=='string'||!uuid.test(v.requestId)||typeof v.application!=='string'||!/^[a-z0-9][a-z0-9_.-]{0,47}$/.test(v.application)||privateOrUnsafe(v.application)||/^(chrome|msedge|firefox|brave|opera|vivaldi|iexplore|outlook|olk|thunderbird|teams|slack|ms-teams|applicationframehost|credentialui|logonui|consent|winlogon)$/.test(v.application)
  ||!safeText(v.question,200)||!Array.isArray(v.controls)||v.controls.length<1||v.controls.length>36)return null;
  const ids=new Set<string>();const controls:ContextControl[]=[];
  for(const e of v.controls){
