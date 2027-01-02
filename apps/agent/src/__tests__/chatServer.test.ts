@@ -449,3 +449,16 @@ describe('ChatUi — accès au guidage visuel',()=>{
   expect((await post(ui,'/visual',{mode:'excel',question})).status).toBe(202);expect(received).toBe(question);expect(calls).toBe(1);
  });
  });
+
+describe('deux rôles TechAssist : assistant autonome local et assistance connectée',()=>{
+ it('entrée authentifiée locale transmet demande et choix, sans envoyer au chat général',async()=>{
+  const ui=await start();const seen:Array<[string|undefined,string|undefined]>=[];
+  ui.onVisual=(q,mode)=>{seen.push([q,mode]);return true;};
+  const page=(await http(ui)).body;
+  expect(page).toContain('id="screen-run"');expect(page).toContain('id="excel-ai"');expect(page).toContain('id="excel-run"');
+  const question='Affiche uniquement les sérums';
+  for(const mode of ['excel','assistant','excel-connected'])expect((await post(ui,'/visual',{mode,question})).status).toBe(202);
+  expect(seen).toEqual([[question,'excel'],[question,'assistant'],[question,'excel-connected']]);
+  expect((await post(ui,'/visual',{mode:'arbitrary',question})).status).toBe(400);
+ });
+});
