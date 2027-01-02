@@ -19,7 +19,7 @@ services:
     cpus: 1
   excel-api:
     build:
-      excel: .
+      context: .
       dockerfile: Dockerfile.excel-recette
     env_file:
       - ${EXCEL_RECETTE_API_ENV:?root-only API env file required}
