@@ -90,7 +90,7 @@ jobs:
           foreach ($log in @('visual-out.txt','visual-gui-out.txt')) { if (-not (Select-String -Path $log -Pattern 'VISUAL_REQUEST_SUBMIT_OK' -Quiet)) { throw 'Validation de la demande non confirmée' } }
           foreach ($log in @('visual-out.txt','visual-gui-out.txt')) { if (-not (Select-String -Path $log -Pattern 'VISUAL_GUIDE_TWO_STEPS_OK' -Quiet)) { throw 'Formation UIA à deux étapes non confirmée' } }
           foreach ($log in @('visual-out.txt','visual-gui-out.txt')) {
-            foreach ($marker in @('VISUAL_GUIDE_WRAP_150_OK','VISUAL_CONTEXT_ROUTE_OK excel-filter','VISUAL_CONTEXT_ROUTE_OK settings-sound','VISUAL_AI_CONTEXT_MOCK_OK','VISUAL_AI_CONTEXT_REEVALUATION_OK','VISUAL_CONTEXT_STATUS_OK')) { if (-not (Select-String -Path $log -Pattern $marker -Quiet)) { throw "Recette contextuelle absente : $marker" } }
+            foreach ($marker in @('VISUAL_GUIDE_WRAP_150_OK','VISUAL_CONTEXT_ROUTE_OK excel-filter','VISUAL_CONTEXT_ROUTE_OK settings-sound','VISUAL_AI_CONTEXT_MOCK_OK','VISUAL_AI_CONTEXT_REEVALUATION_OK','VISUAL_CONTEXT_STATUS_OK','EXCEL_FILTER_KERNEL_MOCK_OK')) { if (-not (Select-String -Path $log -Pattern $marker -Quiet)) { throw "Recette contextuelle absente : $marker" } }
           }
           foreach ($capture in @('validation-excel','resized','overlay-step1','overlay-step2','ai-context','ai-context-step2')) { if (-not (Test-Path "techassist-visual-$capture.png")) { throw "Capture validation $capture absente" } }
           if (-not (Test-Path techassist-visual-applications.png)) { throw 'Capture applications absente' }
