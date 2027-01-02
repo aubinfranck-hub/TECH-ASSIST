@@ -88,9 +88,27 @@ jobs:
           foreach ($log in @('visual-out.txt','visual-gui-out.txt')) { if (-not (Select-String -Path $log -Pattern 'VISUAL_ILLUSTRATIONS_OK' -Quiet)) { throw 'Illustrations natives non confirmées' } }
           foreach ($art in @('outlook','word','excel','chrome')) { if (-not (Test-Path "techassist-visual-art-$art.png")) { throw "Illustration $art absente" } }
           foreach ($log in @('visual-out.txt','visual-gui-out.txt')) { if (-not (Select-String -Path $log -Pattern 'VISUAL_REQUEST_SUBMIT_OK' -Quiet)) { throw 'Validation de la demande non confirmée' } }
-          foreach ($capture in @('validation-excel','resized')) { if (-not (Test-Path "techassist-visual-$capture.png")) { throw "Capture validation $capture absente" } }
+          foreach ($log in @('visual-out.txt','visual-gui-out.txt')) { if (-not (Select-String -Path $log -Pattern 'VISUAL_GUIDE_TWO_STEPS_OK' -Quiet)) { throw 'Formation UIA à deux étapes non confirmée' } }
+          foreach ($log in @('visual-out.txt','visual-gui-out.txt')) {
+            foreach ($marker in @('VISUAL_GUIDE_WRAP_150_OK','VISUAL_CONTEXT_ROUTE_OK excel-filter','VISUAL_CONTEXT_ROUTE_OK settings-sound')) { if (-not (Select-String -Path $log -Pattern $marker -Quiet)) { throw "Recette contextuelle absente : $marker" } }
+          }
+          foreach ($capture in @('validation-excel','resized','overlay-step1','overlay-step2')) { if (-not (Test-Path "techassist-visual-$capture.png")) { throw "Capture validation $capture absente" } }
           if (-not (Test-Path techassist-visual-applications.png)) { throw 'Capture applications absente' }
           Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-assistance','if errorlevel 1 pause'
+      - name: Démo fixture explicite, hors drapeaux CI
+        shell: pwsh
+        run: |
+          Move-Item techassist-visual-overlay-step1.png techassist-visual-ci-step1.png
+          Move-Item techassist-visual-overlay-step2.png techassist-visual-ci-step2.png
+          $oldCI=$env:CI; $oldGH=$env:GITHUB_ACTIONS
+          try {
+            Remove-Item Env:CI -ErrorAction SilentlyContinue
+            Remove-Item Env:GITHUB_ACTIONS -ErrorAction SilentlyContinue
+            $d=Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-demo-fixture' -Wait -PassThru -RedirectStandardOutput demo-out.txt -RedirectStandardError demo-err.txt
+            Get-Content demo-out.txt,demo-err.txt
+            if ($d.ExitCode -ne 0 -or -not (Select-String -Path demo-out.txt -Pattern '^VISUAL_DEMO_FIXTURE_OK$' -Quiet)) { throw 'Démo locale non confirmée' }
+            foreach ($n in @('step1','step2','result')) { if (-not (Test-Path "techassist-visual-overlay-$n.png")) { throw "Preuve demo $n absente" } }
+          } finally { $env:CI=$oldCI; $env:GITHUB_ACTIONS=$oldGH }
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
       - name: Manifeste de mise à jour
         shell: bash
@@ -119,6 +137,11 @@ jobs:
             techassist-visual-art-*.png
             techassist-visual-validation-excel.png
             techassist-visual-resized.png
+            techassist-visual-overlay-step1.png
+            techassist-visual-overlay-step2.png
+            techassist-visual-overlay-result.png
+            techassist-visual-ci-step1.png
+            techassist-visual-ci-step2.png
           if-no-files-found: error
       - name: Captures natives légères (CI uniquement)
         uses: actions/upload-artifact@v4
