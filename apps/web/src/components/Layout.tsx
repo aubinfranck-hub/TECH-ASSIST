@@ -59,7 +59,7 @@ export function Layout() {
             <Brand dark />
             <p className="mt-4 max-w-md text-sm leading-6 text-slate-400">
               Assistance informatique à distance pour particuliers et PME en Côte d'Ivoire.
-              Assistance automatisée et assistance personnalisée par un technicien. Dépannage, aide aux logiciels et formation. Les nouveaux parcours Windows sont en préparation.
+              Assistance automatisée et assistance personnalisée par un technicien. Dépannage, aide aux logiciels et formation. Guides locaux et aperçu écran disponibles sur Windows ; analyse de capture externe désactivée.
             </p>
             <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-300">
               <span className="h-2 w-2 rounded-full bg-emerald-400" /> Assistance à distance

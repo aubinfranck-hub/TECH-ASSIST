@@ -68,6 +68,7 @@ try {
     assert.equal(await personal.getByRole('link',{name:'Démarrer une demande dans l’application'}).getAttribute('href'),'#telecharger');
     await personal.getByRole('link',{name:'J’ai déjà un numéro d’aide'}).click();
     await page.getByRole('heading',{name:'Rejoindre ma session'}).waitFor();
+    const illustration=page.getByRole('img',{name:'Illustration symbolique : ordinateur et assistance TechAssist'});assert.equal(await illustration.isVisible(),true);
     assert.equal(new URL(page.url()).pathname,'/session');
     await page.goto(base,{waitUntil:'networkidle'});
     const modeLabel=viewport.width===390?'mobile':'desktop';

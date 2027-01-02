@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ModeDemo } from '../components/ModeDemo.js';
+import { SoftwareIllustration } from '../components/AssistanceIllustration.js';
 
 const RELEASES = 'https://github.com/aubinfranck-hub/TECH-ASSIST/releases/download';
 export const WINDOWS_URL = `${RELEASES}/agent-latest/tech-assist-agent.exe`;
@@ -8,9 +9,9 @@ export const ANDROID_URL = `${RELEASES}/android-latest/tech-assist-android.apk`;
 
 const SERVICES = [
   { icon: 'diagnostic', title: 'Dépannage informatique', text: 'Son, microphone, stockage, connexion ou ordinateur lent : décrivez le problème et avancez avec des conseils adaptés.', state: 'Assistance', color: 'red' },
-  { icon: 'apps', title: 'Aide aux applications', text: 'Comprendre les logiciels du quotidien, trouver une fonction ou débloquer une utilisation : un accompagnement au bon moment.', state: 'Nouveau parcours en préparation', color: 'red' },
-  { icon: 'learn', title: 'Formation pas à pas', text: 'Des consignes courtes pour apprendre à votre rythme. Revenez sur une étape et vérifiez vous-même le résultat.', state: 'Nouveau parcours en préparation', color: 'red' },
-  { icon: 'screen', title: 'Guidage visuel écrit', text: 'Dans la version Windows en préparation, choisissez votre écran, vérifiez son aperçu puis autorisez, si nécessaire, une analyse contextuelle.', state: 'En recette Windows', color: 'red' },
+  { icon: 'apps', title: 'Aide aux applications', text: 'Comprendre les logiciels du quotidien, trouver une fonction ou débloquer une utilisation : un accompagnement au bon moment.', state: 'Guides locaux Windows disponibles', color: 'red' },
+  { icon: 'learn', title: 'Formation pas à pas', text: 'Des consignes courtes pour apprendre à votre rythme. Revenez sur une étape et vérifiez vous-même le résultat.', state: 'Guides locaux Windows disponibles', color: 'red' },
+  { icon: 'screen', title: 'Guidage visuel écrit', text: 'Dans l’agent Windows publié, choisissez un écran et vérifiez son aperçu local. L’envoi pour analyse contextuelle externe est actuellement désactivé.', state: 'Aperçu local Windows disponible', color: 'red' },
 ] as const;
 
 const MODE_PHOTOS = {
@@ -33,9 +34,9 @@ const APPS = [
 const FAQ = [
   ['Quelle différence entre les deux modes ?', 'L’assistance automatisée s’appuie sur le programme pour diagnostiquer, répondre et proposer les corrections compatibles avec votre accord. L’assistance personnalisée met un technicien humain à votre disposition selon votre formule et les disponibilités. Vous pouvez passer de l’une à l’autre si le parcours le permet.'],
   ['Comment commencer ?', 'Téléchargez la version actuellement publiée pour votre appareil. Ouvrez-la, suivez le parcours proposé et décrivez votre problème. Le site permet également de suivre votre demande par numéro d’aide.'],
-  ['Les nouveaux parcours sont-ils déjà disponibles ?', 'L’aide aux applications, la formation intégrée et le nouveau guidage visuel Windows sont présentés en aperçu de recette. Ils ne sont pas encore dans le téléchargement public ; ils seront annoncés lors de la publication de la nouvelle version.'],
+  ['Quels parcours sont disponibles ?', 'La version Windows publiée propose neuf guides locaux, le diagnostic et l’aperçu écran volontaire. L’analyse contextuelle externe de capture depuis ce module reste désactivée. Sur le web mobile, lecture locale et dictée facultative dépendent du navigateur et des permissions.'],
   ['Est-ce que c’est gratuit ?', 'Le lancement gratuit reste annoncé pour l’assistance actuelle. Les modalités et tarifs applicables seront communiqués avant toute prestation payante.'],
-  ['Mon écran est-il transmis automatiquement ?', 'Non pour le nouveau guidage visuel : vous choisissez l’écran, vérifiez son aperçu et autorisez l’envoi. Un chat en ligne peut utiliser un service externe et les échanges peuvent être conservés dans le dossier de l’assistance. Ne transmettez pas de mot de passe, de code bancaire ni de données sensibles.'],
+  ['Mon écran est-il transmis automatiquement ?', 'Dans le guidage visuel Windows, vous choisissez un écran et vérifiez son aperçu local. L’analyse externe de cette capture reste désactivée ; aucun envoi automatique. Un chat en ligne peut utiliser un service externe et les échanges peuvent être conservés dans le dossier de l’assistance. Ne transmettez pas de mot de passe, de code bancaire ni de données sensibles.'],
   ['Et si j’ai besoin d’un technicien ?', 'Si votre offre ou votre parcours le permet, demandez un technicien dans l’application. Le partage et le contrôle à distance nécessitent votre accord. Une intervention sur place peut être proposée selon le besoin.'],
 ] as const;
 
@@ -67,7 +68,7 @@ function ProductPreview() {
   return (
     <div className="min-w-0">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-600">
-        <span className="inline-flex items-center gap-2 rounded-full border border-[#fecaca] bg-white px-3 py-1.5 font-bold text-[#9f1d20]"><span className="h-2 w-2 rounded-full bg-[#cb2027]" /> Aperçu de la version Windows en préparation</span>
+        <span className="inline-flex items-center gap-2 rounded-full border border-[#fecaca] bg-white px-3 py-1.5 font-bold text-[#9f1d20]"><span className="h-2 w-2 rounded-full bg-[#cb2027]" /> Démonstration de l’interface Windows publiée</span>
         <span>Démonstration interactive</span>
       </div>
       <div className="overflow-hidden rounded-[1.55rem] border border-slate-200 bg-white shadow-[0_28px_70px_rgba(38,24,24,.14)]">
@@ -132,7 +133,7 @@ export function HomePage() {
             </div>
             <div className="mt-5 rounded-2xl border border-red-100 bg-[#fff5f5] p-4">
               <Link to="/session" className="inline-flex items-center gap-2 text-sm font-extrabold text-[#a31c21] underline underline-offset-4"><Icon name="phone" className="h-5 w-5"/> Accéder à mon assistance sur mobile <Icon name="arrow" className="h-4 w-4"/></Link>
-              <p className="mt-2 text-xs leading-5 text-slate-700">Avec votre numéro d’aide existant. Option audio facultative en préparation sur le web mobile, selon le navigateur et les voix locales disponibles. Pas d’accès sans session.</p>
+              <p className="mt-2 text-xs leading-5 text-slate-700">Avec votre numéro d’aide existant. Audio facultatif disponible sur le web mobile selon le navigateur, les permissions du micro et les voix françaises locales. Pas d’accès sans session.</p>
             </div>
             <div className="mt-7 flex flex-wrap gap-x-5 gap-y-3 text-xs font-semibold text-slate-600">{['Accompagnement en français', 'Accord avant intervention', 'Particuliers et PME'].map((item) => <span key={item} className="flex items-center gap-1.5"><Icon name="check" className="h-4 w-4 text-[#cb2027]"/>{item}</span>)}</div>
           </div>
@@ -156,7 +157,7 @@ export function HomePage() {
               <ModeDemo mode="automated"/>
               <p className="mt-5 text-xs font-extrabold uppercase tracking-wide text-slate-500">Accès à la version publiée</p>
               <a href={WINDOWS_URL} className="ta-button-primary mt-6 w-full gap-2"><Icon name="download" className="h-5 w-5"/> Télécharger Windows</a><a href="#telecharger" className="mt-3 block text-center text-xs font-bold text-[#a31c21] underline underline-offset-4">Android et autres options de téléchargement</a>
-              <p className="mt-4 text-xs leading-5 text-slate-500">Version publiée : capacités selon appareil et offre. Le nouvel espace de guidage visuel et de formation Windows présenté sur ce site reste en préparation.</p>
+              <p className="mt-4 text-xs leading-5 text-slate-500">Version publiée : capacités selon appareil et offre. Les guides locaux et l’aperçu écran sont disponibles dans la version Windows publiée. L’analyse contextuelle externe de capture reste désactivée.</p>
             </div>
           </article>
           <article id="personnalisee" className="scroll-mt-24 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-card">
@@ -189,8 +190,8 @@ export function HomePage() {
       </section>
       <section id="applications" className="scroll-mt-24 border-y border-slate-200 bg-white">
         <div className="ta-container py-14 sm:py-20">
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end"><div><p className="ta-eyebrow">AIDE AUX APPLICATIONS • EN RECETTE WINDOWS</p><h2 className="mt-3 text-3xl font-extrabold text-slate-950 sm:text-4xl">Une question sur votre logiciel ?</h2><p className="mt-3 max-w-3xl text-sm leading-7 text-slate-600 sm:text-base">Le nouveau parcours propose des guides locaux et des exemples adaptés au logiciel choisi. Pour une question différente, préparez un message texte ou choisissez un guidage écran avec accord.</p></div><a href="#comment" className="ta-button-secondary shrink-0 gap-2">Voir le parcours <Icon name="arrow" className="h-4 w-4"/></a></div>
-          <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{APPS.map(([mark, name, desc, color]) => <article key={name} className="flex min-w-0 items-center gap-4 rounded-2xl border border-slate-200 bg-[#fafbfc] p-4 transition hover:border-red-200 hover:bg-white"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-lg font-extrabold text-white" style={{backgroundColor: color}} aria-hidden="true">{mark}</span><div className="min-w-0"><h3 className="font-extrabold text-slate-950">{name}</h3><p className="mt-1 break-words text-xs leading-5 text-slate-600">{desc}</p></div></article>)}</div>
+          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end"><div><p className="ta-eyebrow">AIDE AUX APPLICATIONS • DISPONIBLE SUR WINDOWS</p><h2 className="mt-3 text-3xl font-extrabold text-slate-950 sm:text-4xl">Une question sur votre logiciel ?</h2><p className="mt-3 max-w-3xl text-sm leading-7 text-slate-600 sm:text-base">Neuf guides locaux et des exemples adaptés au logiciel choisi. Pour une question différente, préparez un message texte ou choisissez un aperçu écran local avec accord.</p></div><a href="#comment" className="ta-button-secondary shrink-0 gap-2">Voir le parcours <Icon name="arrow" className="h-4 w-4"/></a></div>
+          <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{APPS.map(([, name, desc]) => <article key={name} className="flex min-w-0 items-center gap-4 rounded-2xl border border-slate-200 bg-[#fafbfc] p-4 transition hover:border-red-200 hover:bg-white"><SoftwareIllustration name={name}/><div className="min-w-0"><h3 className="font-extrabold text-slate-950">{name}</h3><p className="mt-1 break-words text-xs leading-5 text-slate-600">{desc}</p></div></article>)}</div>
           <p className="mt-4 text-xs leading-5 text-slate-500">Exemples de formation, pas de promesse de prise en charge exhaustive. Les menus et possibilités varient selon version, installation et droits.</p>
         </div>
       </section>
@@ -199,15 +200,15 @@ export function HomePage() {
           <div><p className="ta-eyebrow">UNE ASSISTANCE À VOTRE RYTHME</p><h2 className="mt-3 text-3xl font-extrabold text-slate-950 sm:text-4xl">Comment commencer ?</h2>
             <ol className="mt-6 space-y-4">{[
               ['Téléchargez et ouvrez', 'Choisissez Windows ou Android. Le parcours de l’application vous permet de démarrer et de retrouver votre numéro d’aide.'],
-              ['Décrivez votre problème', 'Choisissez l’assistance automatisée ou demandez un technicien selon votre parcours. Pour les nouveaux guides Windows, le parcours local explique les étapes sans appel IA.'],
+              ['Décrivez votre problème', 'Choisissez l’assistance automatisée ou demandez un technicien selon votre parcours. Pour les guides Windows, le parcours local explique les étapes sans appel IA.'],
               ['Vérifiez et gardez la main', 'Suivez les consignes. Demandez une assistance humaine si le parcours le permet, et validez les interventions nécessaires.'],
             ].map(([title, text], i) => <li key={title} className="flex gap-4 rounded-2xl border border-slate-200 bg-white p-4"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#cb2027] font-extrabold text-white">{i+1}</span><div><h3 className="font-extrabold text-slate-950">{title}</h3><p className="mt-1 text-sm leading-6 text-slate-600">{text}</p></div></li>)}</ol>
           </div>
-          <div className="rounded-[1.5rem] border border-red-100 bg-[#fff5f5] p-6 sm:p-8"><Icon name="shield" className="h-10 w-10 text-[#cb2027]"/><h2 className="mt-4 text-2xl font-extrabold text-slate-950">C’est vous qui décidez.</h2><p className="mt-3 text-sm leading-6 text-slate-700">Le nouveau guidage visuel ne capture pas votre écran en arrière-plan. Prévisualisez, masquez ce qui est sensible et autorisez l’envoi uniquement si vous le souhaitez.</p><ul className="mt-5 space-y-3 text-sm font-semibold text-slate-800">{['Guides locaux sans transmission externe', 'Aide texte : envoi volontaire depuis le chat', 'Partage et intervention à distance sur accord', 'Ne communiquez jamais de mot de passe ou code bancaire'].map((item) => <li className="flex gap-2" key={item}><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0 text-[#cb2027]"/>{item}</li>)}</ul><Link to="/confidentialite" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#a31c21] underline underline-offset-4">Politique de confidentialité <Icon name="arrow" className="h-4 w-4"/></Link></div>
+          <div className="rounded-[1.5rem] border border-red-100 bg-[#fff5f5] p-6 sm:p-8"><Icon name="shield" className="h-10 w-10 text-[#cb2027]"/><h2 className="mt-4 text-2xl font-extrabold text-slate-950">C’est vous qui décidez.</h2><p className="mt-3 text-sm leading-6 text-slate-700">Le guidage visuel Windows ne capture pas votre écran en arrière-plan. Choisissez et prévisualisez localement votre écran, en masquant les données sensibles. L’analyse externe de la capture est désactivée.</p><ul className="mt-5 space-y-3 text-sm font-semibold text-slate-800">{['Guides locaux sans transmission externe', 'Aide texte : envoi volontaire depuis le chat', 'Partage et intervention à distance sur accord', 'Ne communiquez jamais de mot de passe ou code bancaire'].map((item) => <li className="flex gap-2" key={item}><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0 text-[#cb2027]"/>{item}</li>)}</ul><Link to="/confidentialite" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#a31c21] underline underline-offset-4">Politique de confidentialité <Icon name="arrow" className="h-4 w-4"/></Link></div>
         </div>
       </section>
       <section id="telecharger" className="scroll-mt-24 bg-[#171b26] text-white">
-        <div className="ta-container py-14 sm:py-16"><p className="text-xs font-extrabold uppercase tracking-widest text-red-300">VERSION PUBLIÉE</p><h2 className="mt-3 text-3xl font-extrabold sm:text-4xl">Téléchargez TechAssist</h2><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">Les deux parcours d’assistance dépendent de votre appareil et de votre formule. Les nouveaux guides Windows présentés ci-dessus seront annoncés à leur publication ; ils ne figurent pas encore dans ces téléchargements.</p>
+        <div className="ta-container py-14 sm:py-16"><p className="text-xs font-extrabold uppercase tracking-widest text-red-300">VERSION PUBLIÉE</p><h2 className="mt-3 text-3xl font-extrabold sm:text-4xl">Téléchargez TechAssist</h2><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">Les deux parcours d’assistance dépendent de votre appareil et de votre formule. Les neuf guides locaux de formation et l’aperçu écran font partie de la version Windows publiée ; l’analyse contextuelle externe reste désactivée.</p>
           <div className="mt-7 grid gap-4 md:grid-cols-3">{[
             { title: 'Windows', text: 'Le programme d’assistance pour ordinateur. Ouvrez le fichier .exe téléchargé et suivez les instructions.', href: WINDOWS_URL, action: 'Télécharger pour Windows', icon: 'screen' as const },
             { title: 'Android', text: 'L’application d’assistance pour téléphone Android. Le fichier APK provient du canal de téléchargement existant.', href: ANDROID_URL, action: 'Télécharger pour Android', icon: 'phone' as const },

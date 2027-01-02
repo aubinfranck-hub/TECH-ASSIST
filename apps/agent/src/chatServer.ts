@@ -783,13 +783,19 @@ main { flex:1; min-height:0; overflow-y:auto; padding:18px 26px; }
 .welcome .brand-mark { width:60px; height:60px; margin-bottom:10px; }
 .welcome h2 { margin:0 0 4px; font-size:1.3rem; letter-spacing:-.02em; }
 .welcome p { margin:0 auto; color:var(--muted); max-width:52ch; }
-.welcome-guide { margin:22px auto 8px; max-width:580px; text-align:left; border:1px solid #fecaca; background:linear-gradient(135deg,#fff5f5,#fff); border-radius:18px; padding:18px; display:flex; gap:16px; align-items:center; }
+.welcome-guide { margin:22px auto 8px; max-width:580px; text-align:left; border:1px solid #fecaca; background:linear-gradient(135deg,#fff5f5,#fff); border-radius:18px; padding:18px; display:grid; grid-template-columns:minmax(140px,176px) minmax(0,1fr); gap:16px; align-items:center; }
 .welcome-guide .badge { display:inline-block; background:#fee2e2; color:#991b1b; font-size:.7rem; font-weight:800; border-radius:99px; padding:4px 9px; letter-spacing:.06em; }
+.welcome-guide-art { width:100%; height:130px; border-radius:14px; background:#fff; }
+.welcome-guide-copy { min-width:0; }
+.welcome-guide #welcome-visual { grid-column:1/-1; width:100%; }
+.welcome-guide-kinds { display:flex; flex-wrap:wrap; gap:5px; margin-top:10px; }
+.welcome-guide-kinds span { display:inline-flex; align-items:center; gap:5px; border:1px solid #eed7da; padding:4px 7px; border-radius:8px; color:#475569; font-size:.72rem; font-weight:700; background:#fff; }
+.welcome-guide-kinds svg { width:16px; height:16px; color:var(--brand); }
 .welcome-guide strong { display:block; font-size:1.12rem; color:var(--ink); margin:6px 0; }
 .welcome-guide p { font-size:.88rem; margin:0; line-height:1.45; }
 #welcome-visual { flex:none; border:0; padding:12px 16px; border-radius:12px; background:var(--brand); color:white; font:inherit; font-weight:700; cursor:pointer; }
 #welcome-visual:focus-visible { outline:2px solid var(--brand-dark); outline-offset:3px; }
-@media(max-width:650px){ .welcome-guide { flex-direction:column;align-items:stretch; } }
+@media(max-width:650px){ .welcome-guide { grid-template-columns:minmax(0,1fr);align-items:stretch; } .welcome-guide-art { width:100%; height:112px; } }
 .typing { display:flex; gap:10px; margin:14px 0; align-items:center; color:var(--muted); font-size:.88rem; }
 @keyframes blink { 0%,80%,100% { opacity:.25; } 40% { opacity:1; } }
 
@@ -913,7 +919,9 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
 <main id="log" aria-live="polite">
 <div class="welcome" id="welcome">
 <h2>Comment pouvons-nous vous aider ?</h2><p>Décrivez votre problème. TechAssist vous accompagne pour comprendre, agir avec votre accord et vérifier.</p>
-<div class="welcome-guide"><div><span class="badge">NOUVEAU • GUIDAGE VISUEL</span><strong>Une assistance visible, étape par étape</strong><p>Diagnostic local, formation et consignes à l'écran. Vous gardez le contrôle de chaque intervention.</p></div><button id="welcome-visual" type="button">Ouvrir le guidage</button></div>
+<div class="welcome-guide">
+<svg class="welcome-guide-art" viewBox="0 0 160 110" role="img" aria-label="Illustration symbolique d’un ordinateur accompagné par TechAssist, pas une mesure réelle"><circle cx="80" cy="52" r="46" fill="#fff0f0"/><rect x="25" y="17" width="109" height="67" rx="8" fill="white" stroke="#273244" stroke-width="2.4"/><rect x="32" y="23" width="95" height="52" rx="4" fill="#f6f8fb"/><path d="M34 38h91" stroke="#c8d3e2" stroke-width="2"/><circle cx="37" cy="30" r="2" fill="#cb2027"/><circle cx="43" cy="30" r="2" fill="#aab8c9"/><rect x="39" y="45" width="50" height="24" rx="5" fill="white" stroke="#c8d3e2"/><path d="M45 58h9l5-8 7 14 5-6h12" stroke="#cb2027" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"/><rect x="95" y="44" width="26" height="24" rx="5" fill="white" stroke="#c8d3e2"/><path d="m100 52 3 3 5-6m-8 13 3 3 5-6" stroke="#cb2027" stroke-width="2" fill="none"/><path d="m79 84 0 12m-17 0h36" stroke="#273244" stroke-width="3" stroke-linecap="round"/><rect x="111" y="8" width="36" height="25" rx="8" fill="#cb2027"/><path d="M120 18h18m-18 7h12" stroke="white" stroke-width="2.5" stroke-linecap="round"/><path d="m115 31-4 7 12-5" fill="#cb2027"/></svg>
+<div class="welcome-guide-copy"><span class="badge">GUIDAGE VISUEL</span><strong>Une assistance visible, étape par étape</strong><p>Diagnostic local, formation et consignes à l'écran. Vous gardez le contrôle des opérations autorisées.</p><div class="welcome-guide-kinds" aria-label="Domaines d’aide"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg>Diagnostic</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Applications</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>Écran</span></div></div><button id="welcome-visual" type="button">Ouvrir le guidage</button></div>
 </div>
 </main>
 <section id="controls" aria-label="Votre réponse"></section>

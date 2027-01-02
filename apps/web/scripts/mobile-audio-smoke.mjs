@@ -47,6 +47,7 @@ try{
   await page.goto(base+'/session?code=123456789',{waitUntil:'networkidle'});
   const listen=page.getByRole('button',{name:'Écouter cette réponse'});
   await listen.waitFor();
+  assert.equal(await page.getByRole('img',{name:'Illustration symbolique : ordinateur et assistance TechAssist'}).isVisible(),true);
   assert.equal(await page.evaluate(()=>window.__voice.spoken.length),0,'No autoplay');
   await listen.click();
   assert.equal(await page.evaluate(()=>window.__voice.spoken[0].voice.localService),true);

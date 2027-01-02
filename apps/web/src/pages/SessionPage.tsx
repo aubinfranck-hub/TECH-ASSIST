@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RemotePairingPanel } from '../components/RemotePairingPanel.js';
 import { ScreenShotButton, type CapturedImage } from '../components/VoiceTools.js';
+import { AssistanceIllustration } from '../components/AssistanceIllustration.js';
 import { LocalDictation, LocalReadButton, appendDictation, stopLocalSpeech } from '../components/MobileAudio.js';
 import { api, ApiError, type SessionInfo } from '../lib/api.js';
 
@@ -152,9 +153,15 @@ export function SessionPage() {
 
   if (!code) {
     return (
-      <div className="ta-container flex min-h-[70vh] max-w-md items-center py-14">
-        <div className="ta-card w-full p-8">
-          <img src="/logo-mark.svg" className="mb-4 h-12 w-12" alt="" />
+      <div className="ta-container flex min-h-[70vh] max-w-3xl items-center py-8 sm:py-14">
+        <div className="ta-card grid w-full overflow-hidden md:grid-cols-[.9fr_1.1fr]">
+          <div className="border-b border-red-100 bg-white p-5 md:border-b-0 md:border-r md:p-7">
+            <AssistanceIllustration kind="client" className="mx-auto h-32 w-full max-w-[280px] sm:h-44"/>
+            <p className="mt-4 text-center font-extrabold text-slate-950">Votre assistance, à votre rythme</p>
+            <p className="mt-2 text-center text-xs leading-5 text-slate-600">Dépannage, formation et échange avec TechAssist. Vous choisissez les actions à autoriser.</p>
+          </div>
+          <div className="min-w-0 p-6 sm:p-8">
+          <img src="/logo-mark.svg" className="mb-4 h-10 w-10" alt="" />
           <p className="ta-eyebrow mb-2">ESPACE CLIENT • TECHASSIST</p>
           <h1 className="mb-2 text-2xl font-extrabold">Rejoindre ma session</h1>
           <p className="mb-6 text-sm leading-6 text-slate-600">Votre assistance existante, accessible avec le numéro à neuf chiffres communiqué dans l’application.</p>
@@ -181,6 +188,7 @@ export function SessionPage() {
               Rejoindre
             </button>
           </form>
+          </div>
         </div>
       </div>
     );
@@ -299,11 +307,12 @@ export function SessionPage() {
 
       {session.mode === 'ia' && (session.status === 'created' || session.status === 'active') && (
         <div className="ta-card mt-6 p-5">
-          <div className="mb-4">
-            <p className="font-bold text-slate-900">🤖 Assistant IA TechAssist</p>
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start">
+            <AssistanceIllustration kind="client" className="h-auto w-full max-w-[164px] self-center sm:shrink-0"/>
+            <div className="min-w-0"><p className="font-bold text-slate-900">Assistance automatisée TechAssist</p>
             <p className="mt-1 text-sm text-slate-500">
               Je vous conseille par écrit. <strong>Je ne vois pas votre ordinateur</strong> et je ne peux rien y modifier depuis cette page. Pour que votre PC soit analysé et réparé avec votre accord, utilisez l’<a href="https://github.com/aubinfranck-hub/TECH-ASSIST/releases/download/agent-latest/tech-assist-agent.exe" className="font-semibold text-brand-700 underline">agent Windows</a> ; sinon, demandez un technicien.
-            </p>
+            </p></div>
           </div>
           <div className="max-h-80 space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-3">
             {messages.filter((m) => m.sender === 'client' || m.sender === 'assistant' || m.sender === 'system').map((m) => (
@@ -354,11 +363,12 @@ export function SessionPage() {
 
       {session.mode === 'humain' && (session.status === 'created' || session.status === 'waiting_technician' || session.status === 'active') && (
         <div className="ta-card mt-6 p-5">
-          <div className="mb-4">
-            <p className="font-bold text-slate-900">💬 Échange avec le technicien</p>
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start">
+            <AssistanceIllustration kind="human" className="h-auto w-full max-w-[164px] self-center sm:shrink-0"/>
+            <div className="min-w-0"><p className="font-bold text-slate-900">Assistance personnalisée • échange avec le technicien</p>
             <p className="mt-1 text-sm text-slate-500">
               {session.technician_id ? 'Le technicien voit l’historique de votre dossier et vos messages.' : 'Vous pouvez déjà ajouter une précision pendant l’attente.'}
-            </p>
+            </p></div>
           </div>
           <div className="max-h-72 space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-3">
             {messages.filter((m) => m.sender === 'client' || m.sender === 'technician' || m.sender === 'system').map((m) => (

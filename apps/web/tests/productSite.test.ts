@@ -19,9 +19,10 @@ describe('public TechAssist product information', () => {
     expect(html).toContain(ANDROID_URL);
     expect(html).toContain('href="/technicien"');
   });
-  it('distinguishes the published version from the new Windows preview', () => {
-    expect(html).toContain('en préparation');
-    expect(html).toContain('ne figurent pas encore dans ces téléchargements');
+  it('states published local guides and disabled external capture analysis accurately', () => {
+    expect(html).toContain('Guides locaux Windows disponibles');
+    expect(html).toContain('analyse contextuelle externe reste désactivée');
+    expect(html).toContain('Audio facultatif disponible sur le web mobile');
     expect(html).toContain('Démonstration locale');
     expect(html).not.toMatch(/Gemini|DeepSeek|Qwen/);
   });
