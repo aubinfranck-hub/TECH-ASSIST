@@ -25,6 +25,14 @@ describe('public TechAssist product information', () => {
     expect(html).toContain('Démonstration locale');
     expect(html).not.toMatch(/Gemini|DeepSeek|Qwen/);
   });
+  it('contains separate demonstrations with explicit fiction and real CTA labels', () => {
+    expect(html).toContain('id="demo-auto"');
+    expect(html).toContain('id="demo-personal"');
+    expect(html).toContain('Données fictives, aucune action sur votre appareil');
+    expect(html).toContain('Simuler le diagnostic');
+    expect(html).toContain('Simuler une demande de technicien');
+    expect(html).toContain('Accès au service réel');
+  });
   it('labels three informative local editorial images as illustrations', () => {
     for (const name of ['assistance','formation','mobile']) expect(html).toContain('/img/techassist-'+name+'.webp');
     expect(html).toContain('Visuels illustratifs générés pour TechAssist');
