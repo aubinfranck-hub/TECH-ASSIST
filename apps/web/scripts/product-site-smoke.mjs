@@ -18,10 +18,12 @@ try {
     const context=await browser.newContext({viewport,deviceScaleFactor:1});
     const page=await context.newPage();
     const unexpected=[];
+    const apiRequests=[];
     await page.route('**/*',async route=>{
       const u=new URL(route.request().url());
       if(u.origin===base)return route.continue();
       if(u.hostname==='127.0.0.1'&&u.port==='4000'){
+        apiRequests.push(route.request().method()+' '+u.pathname);
         if(route.request().method()==='OPTIONS') return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'GET, OPTIONS','access-control-allow-headers':'content-type'}});
         assert.equal(route.request().method(),'GET','No mutation or paid call');
         if(u.pathname==='/api/tts/status') return route.fulfill({status:200,contentType:'application/json',body:'{"available":false}',headers:{'access-control-allow-origin':'*'}});
@@ -69,6 +71,42 @@ try {
     assert.equal(new URL(page.url()).pathname,'/session');
     await page.goto(base,{waitUntil:'networkidle'});
     const modeLabel=viewport.width===390?'mobile':'desktop';
+    const beforeDemo=apiRequests.length;
+    const ad=page.locator('#demo-auto'),pd=page.locator('#demo-personal');
+    await ad.getByRole('button',{name:'Simuler le diagnostic'}).press('Enter');
+    await ad.getByRole('heading',{name:'Diagnostic fictif'}).waitFor();
+    await ad.getByRole('button',{name:'Voir la proposition fictive'}).click();
+    assert.equal(await ad.getByRole('progressbar').getAttribute('aria-valuenow'),'3');
+    await ad.getByRole('button',{name:'Simuler mon refus'}).click();
+    await ad.getByRole('heading',{name:'Action refusée dans la démo'}).waitFor();
+    await ad.getByRole('button',{name:'Étape précédente'}).click();
+    await ad.getByRole('button',{name:'Simuler mon accord'}).click();
+    await ad.getByRole('heading',{name:'Relecture simulée'}).waitFor();
+    await ad.scrollIntoViewIfNeeded();
+    await page.screenshot({path:'site-captures/techassist-demo-auto-'+modeLabel+'.png',animations:'disabled'});
+    await ad.getByRole('button',{name:'Simuler un passage au technicien'}).click();
+    await ad.getByRole('heading',{name:'Relais humain simulé'}).waitFor();
+    await ad.getByRole('link',{name:'Découvrir l’autre démonstration'}).click();
+    assert.equal(new URL(page.url()).hash,'#demo-personal');
+    await pd.getByRole('button',{name:'Simuler une demande de technicien'}).click();
+    await pd.getByRole('heading',{name:'Un technicien fictif répond'}).waitFor();
+    await pd.getByRole('button',{name:'Voir la proposition d’assistance'}).click();
+    await pd.getByRole('button',{name:'Simuler mon refus'}).click();
+    await pd.getByRole('heading',{name:'Partage refusé dans la démo'}).waitFor();
+    await pd.getByRole('button',{name:'Étape précédente'}).click();
+    await pd.getByRole('button',{name:'Simuler mon accord'}).click();
+    await pd.getByRole('heading',{name:'Suivi de session fictif'}).waitFor();
+    await pd.scrollIntoViewIfNeeded();
+    await page.screenshot({path:'site-captures/techassist-demo-personal-'+modeLabel+'.png',animations:'disabled'});
+    await pd.getByRole('button',{name:'Terminer la simulation'}).click();
+    await pd.getByRole('heading',{name:'Démonstration terminée'}).waitFor();
+    await ad.getByRole('button',{name:'Recommencer'}).click();
+    await pd.getByRole('button',{name:'Recommencer'}).click();
+    assert.equal(await ad.getByRole('progressbar').getAttribute('aria-valuenow'),'1');
+    assert.equal(await pd.getByRole('progressbar').getAttribute('aria-valuenow'),'1');
+    assert.equal(apiRequests.length,beforeDemo,'Simulations do not contact assistance API');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Simulations no overflow');
+    console.log('MODE_DEMOS_OK',modeLabel,'keyboard, accord/refus, progression, reset, no API');
     await page.locator('#modes').scrollIntoViewIfNeeded();
     await page.screenshot({path:'site-captures/techassist-modes-'+modeLabel+'.png',animations:'disabled'});
     console.log('ASSISTANCE_MODES_OK',modeLabel,'two modes and actual client routes');
@@ -79,7 +117,7 @@ try {
     await page.getByRole('button',{name:'Applications',exact:true}).click();
     await page.getByText('Filtrer un tableau',{exact:true}).waitFor();
     const label=viewport.width===390?'mobile':'desktop';
-    const photos=page.locator('#services figure img');
+    const photos=page.locator('#modes figure img, #services figure img');
     assert.equal(await photos.count(),3);
     for(let i=0;i<3;i++){
       const img=photos.nth(i);
@@ -92,7 +130,7 @@ try {
       assert.equal(new URL(info.src).origin,base);assert.equal(info.loading,'lazy');assert.ok(info.alt.length>15);
     }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    await page.locator('#services figure').first().scrollIntoViewIfNeeded();
+    await page.locator('#modes figure').first().scrollIntoViewIfNeeded();
     assert.equal(await page.locator('header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)','Sticky header must be opaque');
     await page.screenshot({path:'site-captures/techassist-photos-'+label+'.png',animations:'disabled'});
     console.log('EDITORIAL_IMAGES_OK',label,3,'local WebP, 960x540');
