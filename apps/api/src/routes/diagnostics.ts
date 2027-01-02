@@ -22,7 +22,7 @@ const diagnosticLimiter = rateLimit({
 const diagnosticSchema = z.object({
   platform: z.enum(['windows', 'android']),
   problemDescription: z.string().min(5).max(2000),
-  answers: z.record(z.string().max(500)).default({}),
+  answers: z.record(z.string(),z.string().max(500)).default({}),
 });
 
 /**
