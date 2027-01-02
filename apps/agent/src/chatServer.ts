@@ -783,10 +783,11 @@ main { flex:1; min-height:0; overflow-y:auto; padding:18px 26px; }
 .welcome .brand-mark { width:60px; height:60px; margin-bottom:10px; }
 .welcome h2 { margin:0 0 4px; font-size:1.3rem; letter-spacing:-.02em; }
 .welcome p { margin:0 auto; color:var(--muted); max-width:52ch; }
-.welcome-guide { margin:22px auto 8px; max-width:580px; text-align:left; border:1px solid #fecaca; background:linear-gradient(135deg,#fff5f5,#fff); border-radius:18px; padding:18px; display:flex; gap:16px; align-items:center; }
+.welcome-guide { margin:22px auto 8px; max-width:580px; text-align:left; border:1px solid #fecaca; background:linear-gradient(135deg,#fff5f5,#fff); border-radius:18px; padding:18px; display:grid; grid-template-columns:minmax(140px,176px) minmax(0,1fr); gap:16px; align-items:center; }
 .welcome-guide .badge { display:inline-block; background:#fee2e2; color:#991b1b; font-size:.7rem; font-weight:800; border-radius:99px; padding:4px 9px; letter-spacing:.06em; }
-.welcome-guide-art { flex:none; width:116px; height:92px; border-radius:14px; background:#fff; }
-.welcome-guide-copy { flex:1; min-width:0; }
+.welcome-guide-art { width:100%; height:130px; border-radius:14px; background:#fff; }
+.welcome-guide-copy { min-width:0; }
+.welcome-guide #welcome-visual { grid-column:1/-1; width:100%; }
 .welcome-guide-kinds { display:flex; flex-wrap:wrap; gap:5px; margin-top:10px; }
 .welcome-guide-kinds span { display:inline-flex; align-items:center; gap:5px; border:1px solid #eed7da; padding:4px 7px; border-radius:8px; color:#475569; font-size:.72rem; font-weight:700; background:#fff; }
 .welcome-guide-kinds svg { width:16px; height:16px; color:var(--brand); }
@@ -794,7 +795,7 @@ main { flex:1; min-height:0; overflow-y:auto; padding:18px 26px; }
 .welcome-guide p { font-size:.88rem; margin:0; line-height:1.45; }
 #welcome-visual { flex:none; border:0; padding:12px 16px; border-radius:12px; background:var(--brand); color:white; font:inherit; font-weight:700; cursor:pointer; }
 #welcome-visual:focus-visible { outline:2px solid var(--brand-dark); outline-offset:3px; }
-@media(max-width:650px){ .welcome-guide { flex-direction:column;align-items:stretch; } .welcome-guide-art { width:100%; height:92px; } }
+@media(max-width:650px){ .welcome-guide { grid-template-columns:minmax(0,1fr);align-items:stretch; } .welcome-guide-art { width:100%; height:112px; } }
 .typing { display:flex; gap:10px; margin:14px 0; align-items:center; color:var(--muted); font-size:.88rem; }
 @keyframes blink { 0%,80%,100% { opacity:.25; } 40% { opacity:1; } }
 
