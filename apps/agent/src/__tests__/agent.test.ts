@@ -79,6 +79,12 @@ describe("l'agent : autres problèmes", () => {
     expect(s.reporter.types).toContain('verified');
   });
 
+  it('COM non vérifié : ne propose aucune modification même si le volume faux est 0', async()=>{
+    const s=setup({audioRead:false,volume:0,muted:false});
+    expect((await s.run()).status).toBe('escalated');
+    expect(s.machine.modifications).toHaveLength(0);expect(s.screen.proposed).toEqual([]);
+  });
+
   it('rien d’anormal et le client entend : terminé sans rien modifier', async () => {
     const s = setup();
     const outcome = await s.run();
@@ -147,7 +153,8 @@ describe("l'agent : quand ça se passe mal", () => {
     const s = setup(disabledSpeaker(), { noEffect: true });
     const outcome = await s.run();
     expect(outcome.status).toBe('escalated');
-    expect(s.reporter.events.find((e) => e.type === 'verified')?.details).toMatchObject({ healthy: false });
+    expect(s.reporter.types).toContain('action_failed');
+    expect(s.reporter.types).not.toContain('action_done');
     expect(s.screen.questions).toEqual([]); // inutile de demander au client : l'état est toujours cassé
   });
 
