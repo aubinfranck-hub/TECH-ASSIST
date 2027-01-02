@@ -111,6 +111,10 @@ export function HomePage() {
             <p className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">Dépanner votre appareil, apprendre un logiciel ou demander l’aide d’un technicien : TechAssist vous accompagne. Découvrez aussi notre nouveau guidage écrit en préparation pour Windows.</p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row"><a href={WINDOWS_URL} className="ta-button-primary gap-2"><Icon name="download" className="h-5 w-5"/> Télécharger Windows</a><a href="#applications" className="ta-button-secondary gap-2">Découvrir les applications <Icon name="arrow" className="h-4 w-4"/></a></div>
             <p className="mt-3 text-xs leading-5 text-slate-500">Téléchargement de la version publiée • Nouveaux parcours Windows en recette</p>
+            <div className="mt-5 rounded-2xl border border-red-100 bg-[#fff5f5] p-4">
+              <Link to="/session" className="inline-flex items-center gap-2 text-sm font-extrabold text-[#a31c21] underline underline-offset-4"><Icon name="phone" className="h-5 w-5"/> Accéder à mon assistance sur mobile <Icon name="arrow" className="h-4 w-4"/></Link>
+              <p className="mt-2 text-xs leading-5 text-slate-700">Avec votre numéro d’aide existant. Option audio facultative en préparation sur le web mobile, selon le navigateur et les voix locales disponibles. Pas d’accès sans session.</p>
+            </div>
             <div className="mt-7 flex flex-wrap gap-x-5 gap-y-3 text-xs font-semibold text-slate-600">{['Accompagnement en français', 'Accord avant intervention', 'Particuliers et PME'].map((item) => <span key={item} className="flex items-center gap-1.5"><Icon name="check" className="h-4 w-4 text-[#cb2027]"/>{item}</span>)}</div>
           </div>
           <ProductPreview/>
