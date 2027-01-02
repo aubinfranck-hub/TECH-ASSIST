@@ -18,6 +18,12 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --workspace apps/agent --include-workspace-root
+      - name: Vérifier le pilote et ses protections
+        working-directory: apps/agent
+        shell: bash
+        run: |
+          npm run build
+          npm test -- src/__tests__/pilot.test.ts
       - name: Fabriquer le programme d'essai
         shell: bash
         run: |
@@ -31,6 +37,9 @@ jobs:
       - name: Essai automatique sur ce Windows
         shell: pwsh
         run: .\essai\tech-assist-essai.exe --essai-smoke
+      - name: Utiliser la barre comme un client
+        shell: pwsh
+        run: ./apps/agent/scripts/essai-barre.ps1 ./essai/tech-assist-essai.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:

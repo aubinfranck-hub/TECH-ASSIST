@@ -5,44 +5,225 @@
 import { spawn } from 'node:child_process';
 import type { Action, ConversationUi } from '../types.js';
 
-export const BAR_SCRIPT = `$ErrorActionPreference='Stop'
-[Console]::OutputEncoding=[Text.Encoding]::UTF8
+export const BAR_SCRIPT = `$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-function Send($o){[Console]::Out.WriteLine(($o|ConvertTo-Json -Compress));[Console]::Out.Flush()}
-function Enc($s){[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s))}
-function Dec($s){[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($s))}
-$white=[Drawing.Color]::White
-$f=New-Object Windows.Forms.Form;$f.Text='Tech Assist barre';$f.TopMost=$true;$f.FormBorderStyle='FixedToolWindow';$f.StartPosition='Manual'
-$f.BackColor=[Drawing.Color]::FromArgb(19,29,44);$f.ForeColor=$white;$f.Font=New-Object Drawing.Font('Segoe UI',10)
-$a=[Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$f.ClientSize=New-Object Drawing.Size(640,190);$f.Location=New-Object Drawing.Point(($a.Left+($a.Width-656)/2),($a.Top+4))
-$log=New-Object Windows.Forms.TextBox;$log.Multiline=$true;$log.ReadOnly=$true;$log.ScrollBars='Vertical';$log.SetBounds(8,8,624,100)
-$log.BackColor=$f.BackColor;$log.ForeColor=$white;$log.BorderStyle='None'
-$buttons=New-Object Windows.Forms.FlowLayoutPanel;$buttons.SetBounds(8,112,624,34);$buttons.AutoScroll=$true
-$box=New-Object Windows.Forms.TextBox;$box.SetBounds(8,154,450,28)
-$go=New-Object Windows.Forms.Button;$go.Text='Envoyer';$go.SetBounds(466,152,80,30);$go.FlatStyle='Flat'
-$stop=New-Object Windows.Forms.Button;$stop.Text='Stop';$stop.SetBounds(552,152,80,30);$stop.FlatStyle='Flat';$stop.BackColor=[Drawing.Color]::FromArgb(150,40,40)
-$f.Controls.AddRange(@($log,$buttons,$box,$go,$stop));$f.AcceptButton=$go
-$go.Add_Click({if($box.Text.Trim()){$log.AppendText('Vous : '+$box.Text+[Environment]::NewLine);Send @{type='text';data=(Enc $box.Text)};$box.Clear()}})
-$stop.Add_Click({$buttons.Controls.Clear();Send @{type='stop'}})
-$script:read=[Console]::In.ReadLineAsync()
-$t=New-Object Windows.Forms.Timer;$t.Interval=60
-$t.Add_Tick({
- while($script:read.IsCompleted){
-  $line=$script:read.Result
-  if($null -eq $line){$f.Close();return}
-  $script:read=[Console]::In.ReadLineAsync()
-  $m=$line|ConvertFrom-Json
-  if($m.type -eq 'info'){$log.AppendText((Dec $m.data).Replace([string][char]10,[Environment]::NewLine)+[Environment]::NewLine)}
-  if($m.type -eq 'choose'){
-   $log.AppendText((Dec $m.data)+[Environment]::NewLine);$buttons.Controls.Clear();$i=0
-   foreach($o in $m.options){$b=New-Object Windows.Forms.Button;$b.Text=(Dec $o);$b.AutoSize=$true;$b.FlatStyle='Flat';$b.Tag=$i;$i++
-    $b.Add_Click({param($s,$e) $n=[int]$s.Tag;$buttons.Controls.Clear();Send @{type='pick';index=$n}});$buttons.Controls.Add($b)}
+[Windows.Forms.Application]::EnableVisualStyles()
+function Send($message) {
+  [Console]::Out.WriteLine(($message | ConvertTo-Json -Compress))
+  [Console]::Out.Flush()
+}
+function Enc($value) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($value)) }
+function Dec($value) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($value)) }
+
+$canvas = [Drawing.ColorTranslator]::FromHtml('#191A1F')
+$surface = [Drawing.ColorTranslator]::FromHtml('#282A30')
+$lineColor = [Drawing.ColorTranslator]::FromHtml('#626570')
+$accent = [Drawing.ColorTranslator]::FromHtml('#BA243B')
+$ink = [Drawing.Color]::WhiteSmoke
+$font = [Drawing.Font]::new('Segoe UI',10)
+$strong = [Drawing.Font]::new('Segoe UI',10,[Drawing.FontStyle]::Bold)
+function New-Button($label, $fill, $border) {
+  $button = [Windows.Forms.Button]::new()
+  $button.Text = $label
+  $button.AccessibleName = $label
+  $button.FlatStyle = 'Flat'
+  $button.UseVisualStyleBackColor = $false
+  $button.BackColor = $fill
+  $button.ForeColor = $ink
+  $button.FlatAppearance.BorderColor = $border
+  $button.Font = $strong
+  $button.Cursor = [Windows.Forms.Cursors]::Hand
+  return $button
+}
+
+$form = [Windows.Forms.Form]::new()
+$form.Text = 'Tech Assist — NTIC STRATEGY'
+$form.TopMost = $true
+$form.FormBorderStyle = 'SizableToolWindow'
+$form.StartPosition = 'Manual'
+$form.BackColor = $canvas
+$form.ForeColor = $ink
+$form.Font = $font
+$form.KeyPreview = $true
+$area = [Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
+$width = [Math]::Min(640, $area.Width - 24)
+$form.ClientSize = [Drawing.Size]::new($width, 238)
+$form.MinimumSize = [Drawing.Size]::new([Math]::Min(420,$width), 220)
+$form.Location = [Drawing.Point]::new(($area.Left + ($area.Width - $form.Width)/2), ($area.Top + 8))
+
+$layout = [Windows.Forms.TableLayoutPanel]::new()
+$layout.Dock = 'Fill'
+$layout.Padding = [Windows.Forms.Padding]::new(12,5,12,8)
+$layout.ColumnCount = 1
+$layout.RowCount = 4
+[void]$layout.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Percent',100))
+foreach ($height in @(40,0,0,40)) {
+  [void]$layout.RowStyles.Add([Windows.Forms.RowStyle]::new('Absolute',$height))
+}
+$layout.RowStyles[1].SizeType = 'Percent'
+$layout.RowStyles[1].Height = 100
+$form.Controls.Add($layout)
+
+$header = [Windows.Forms.Panel]::new()
+$header.Dock = 'Fill'
+$state = [Windows.Forms.Label]::new()
+$state.Dock = 'Fill'
+$state.TextAlign = 'MiddleLeft'
+$state.Font = [Drawing.Font]::new('Segoe UI',12,[Drawing.FontStyle]::Bold)
+$stop = New-Button 'Arrêter' $canvas $lineColor
+$stop.Dock = 'Right'
+$stop.Width = 88
+$header.Controls.Add($state)
+$header.Controls.Add($stop)
+$layout.Controls.Add($header,0,0)
+
+$transcriptPanel = [Windows.Forms.Panel]::new()
+$transcriptPanel.Dock = 'Fill'
+$transcriptPanel.Padding = [Windows.Forms.Padding]::new(10,5,6,5)
+$transcriptPanel.BackColor = $surface
+$log = [Windows.Forms.RichTextBox]::new()
+$log.AccessibleName = 'Conversation TechAssist'
+$log.Dock = 'Fill'
+$log.ReadOnly = $true
+$log.DetectUrls = $false
+$log.BackColor = $surface
+$log.ForeColor = $ink
+$log.BorderStyle = 'None'
+$log.ScrollBars = 'Vertical'
+$transcriptPanel.Controls.Add($log)
+$layout.Controls.Add($transcriptPanel,0,1)
+function Add-Message($value) {
+  $log.AppendText($value.TrimEnd() + [Environment]::NewLine)
+  $log.SelectionStart = $log.TextLength
+  $log.ScrollToCaret()
+}
+
+$choices = [Windows.Forms.FlowLayoutPanel]::new()
+$choices.Dock = 'Fill'
+$choices.AutoScroll = $true
+$choices.WrapContents = $true
+$choices.Margin = [Windows.Forms.Padding]::new(0,2,0,0)
+$layout.Controls.Add($choices,0,2)
+
+$composer = [Windows.Forms.TableLayoutPanel]::new()
+$composer.Dock = 'Fill'
+$composer.Margin = [Windows.Forms.Padding]::new(0,3,0,0)
+$composer.ColumnCount = 2
+[void]$composer.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Percent',100))
+[void]$composer.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Absolute',100))
+$box = [Windows.Forms.TextBox]::new()
+$box.AccessibleName = 'Votre message'
+$box.MaxLength = 1000
+$box.Anchor = 'Left, Right'
+$box.Font = [Drawing.Font]::new('Segoe UI',11)
+$go = New-Button 'Envoyer' $accent $accent
+$go.Dock = 'Fill'
+$composer.Controls.Add($box,0,0)
+$composer.Controls.Add($go,1,0)
+$layout.Controls.Add($composer,0,3)
+
+function Set-State($mode) {
+  $picking = $mode -eq 'choose'
+  $layout.SuspendLayout()
+  $choices.Visible = $picking
+  if ($picking) {
+    $layout.RowStyles[2].Height = 76
+    $layout.RowStyles[3].Height = 0
+    $composer.Visible = $false
+    $form.AcceptButton = $null
+  } else {
+    $layout.RowStyles[2].Height = 0
+    $layout.RowStyles[3].Height = 40
+    $composer.Visible = $true
+    $form.AcceptButton = $go
   }
- }
+  $state.Text = switch ($mode) {
+    'ask' { 'Votre demande' }
+    'choose' { 'Choisissez une option' }
+    'busy' { 'Assistance en cours' }
+    'stopping' { 'Arrêt demandé' }
+  }
+  $stop.Enabled = $mode -eq 'choose' -or $mode -eq 'busy'
+  $box.Enabled = $mode -ne 'stopping'
+  $go.Enabled = $box.Enabled -and $box.Text.Trim().Length -gt 0
+  $layout.ResumeLayout($true)
+}
+function Clear-Choices {
+  while ($choices.Controls.Count) { $choices.Controls[0].Dispose() }
+}
+function Show-Choices($options) {
+  Clear-Choices
+  Set-State 'choose'
+  foreach ($option in $options) {
+    $button = New-Button (Dec $option) $surface $lineColor
+    $button.AutoSize = $true
+    $button.AutoSizeMode = 'GrowAndShrink'
+    $button.MinimumSize = [Drawing.Size]::new(0,30)
+    $button.MaximumSize = [Drawing.Size]::new([Math]::Max(120,$choices.ClientSize.Width - 24),0)
+    $button.Padding = [Windows.Forms.Padding]::new(8,0,8,0)
+    $button.Tag = $choices.Controls.Count
+    $button.Add_Click({ param($sender,$eventArgs)
+      $index = [int]$sender.Tag
+      Add-Message ('Vous : ' + $sender.Text)
+      Set-State 'busy'
+      Clear-Choices
+      Send @{type='pick';index=$index}
+    })
+    $choices.Controls.Add($button)
+  }
+  if ($form.ContainsFocus -and $choices.Controls.Count) { [void]$choices.Controls[0].Focus() }
+}
+$box.Add_TextChanged({ $go.Enabled = $box.Enabled -and $box.Text.Trim().Length -gt 0 })
+$go.Add_Click({
+  $value = $box.Text.Trim()
+  if ($value) {
+    Add-Message ('Vous : ' + $value)
+    $box.Clear()
+    Set-State 'busy'
+    Send @{type='text';data=(Enc $value)}
+  }
 })
-$t.Start();$f.Add_Shown({$box.Focus()})
-[Windows.Forms.Application]::Run($f)
+$stop.Add_Click({
+  Set-State 'stopping'
+  Clear-Choices
+  Send @{type='stop'}
+})
+$form.Add_KeyDown({ param($sender,$eventArgs)
+  if ($eventArgs.KeyCode -eq 'Escape' -and $stop.Enabled) {
+    $eventArgs.SuppressKeyPress = $true
+    $stop.PerformClick()
+  }
+})
+
+# Console.In synchronise ses lectures. Un StreamReader distinct laisse la fenêtre répondre entre deux messages.
+$reader = [IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.Encoding]::UTF8)
+$script:pending = $reader.ReadLineAsync()
+$timer = [Windows.Forms.Timer]::new()
+$timer.Interval = 60
+$timer.Add_Tick({
+  while ($script:pending.IsCompleted) {
+    $line = $script:pending.GetAwaiter().GetResult()
+    if ($null -eq $line) { $form.Close(); return }
+    $script:pending = $reader.ReadLineAsync()
+    $message = $line | ConvertFrom-Json
+    switch ($message.type) {
+      'info' { Add-Message (Dec $message.data) }
+      'ask' {
+        Clear-Choices
+        Set-State 'ask'
+        Add-Message (Dec $message.data)
+        if ($form.ContainsFocus) { [void]$box.Focus() }
+      }
+      'choose' { Add-Message (Dec $message.data); Show-Choices $message.options }
+    }
+  }
+})
+Set-State 'ask'
+$form.Add_Shown({ [void]$box.Focus() })
+$timer.Start()
+[Windows.Forms.Application]::Run($form)
+$timer.Dispose()
 Send @{type='closed'}
 `;
 
@@ -139,14 +320,18 @@ export class BarUi implements ConversationUi {
     // Nouvelle demande : le « Stop » et les précisions précédentes ne comptent plus.
     this.stopFlag = false;
     this.correction = null;
-    this.info(prompt);
-    return new Promise((resolve) => (this.waitingText = resolve));
+    return new Promise((resolve) => {
+      this.waitingText = resolve;
+      this.send({ type: 'ask', data: b64(prompt) });
+    });
   }
 
   choose(question: string, options: string[]): Promise<number | null> {
-    if (this.closed) return Promise.resolve(null);
-    this.send({ type: 'choose', data: b64(question), options: options.map(b64) });
-    return new Promise((resolve) => (this.waitingPick = resolve));
+    if (this.stopRequested()) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      this.waitingPick = resolve;
+      this.send({ type: 'choose', data: b64(question), options: options.map(b64) });
+    });
   }
 
   async confirmAction(action: Action) {
@@ -158,7 +343,7 @@ export class BarUi implements ConversationUi {
   }
 
   stopRequested() {
-    return this.stopFlag;
+    return this.closed || this.stopFlag;
   }
 
   takeCorrection() {

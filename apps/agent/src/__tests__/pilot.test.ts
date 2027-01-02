@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { converse } from '../conversation.js';
 import { BAR_SCRIPT, BarUi } from '../pilot/bar.js';
+import { namePlanner } from '../pilot/essai.js';
 import { describeElements, isForbidden, runPilot, type PilotPlanner, type PilotStep } from '../pilot/pilot.js';
 import { actScript, highlightScript, keyScript, openScript, scrollScript, SNAPSHOT_SCRIPT, type ScreenElement } from '../pilot/screen.js';
 import type { CommandRunner } from '../types.js';
@@ -41,6 +42,56 @@ describe('pilote d’écran', () => {
     const { r, scripts } = runner();
     expect(await runPilot('régler le son', 'do', { runner: r, ui: new ScriptedConversation(), planner: planner(click, done) })).toBe('done');
     expect(scripts.some((s) => s.includes('InvokePattern') && s.includes('42.100.3'))).toBe(true);
+  });
+
+  it.each([0, 1])('« montrez-moi » laisse aussi au client l’ouverture de la fenêtre (%i)', async (pick) => {
+    const { r, scripts } = runner();
+    const ui = new ScriptedConversation({ picks: [pick] });
+    const open: PilotStep = { action: 'open', target: 'explorer', say: 'Ouvrez l’Explorateur.' };
+    expect(await runPilot('trouver un fichier', 'show', { runner: r, ui, planner: planner(open, done) }))
+      .toBe(pick === 0 ? 'done' : 'stopped');
+    expect(ui.choices[0]?.options).toEqual(['La fenêtre est ouverte', 'Arrêter']);
+    expect(scripts).not.toContain(openScript('explorer'));
+  });
+
+  it('en essai local, redessine le repère si le client le redemande', async () => {
+    const { r } = runner();
+    const ui = new ScriptedConversation({ picks: [1, 0] });
+    let overlays = 0;
+    const wrapped: CommandRunner = {
+      async runPowerShell(script, options) {
+        if (script.includes('TaOverlay')) {
+          overlays++;
+          return { stdout: 'TIMEOUT', stderr: '', exitCode: 0 };
+        }
+        return r.runPowerShell(script, options);
+      },
+    };
+    expect(await runPilot('Son', 'show', { runner: wrapped, ui, planner: namePlanner('Son') })).toBe('done');
+    expect(overlays).toBe(2);
+  });
+
+  it('en essai local, signale au client un clic qui a échoué', async () => {
+    const { r } = runner();
+    const ui = new ScriptedConversation();
+    const wrapped: CommandRunner = {
+      runPowerShell: (script, options) => script.includes('InvokePattern')
+        ? Promise.resolve({ stdout: '', stderr: '', exitCode: 1 })
+        : r.runPowerShell(script, options),
+    };
+    expect(await runPilot('Son', 'do', { runner: wrapped, ui, planner: namePlanner('Son') })).toBe('failed');
+    expect(ui.said).toContain('Le clic a échoué');
+  });
+
+  it('bloque le clic si l’aperçu a échoué', async () => {
+    const { r, scripts } = runner();
+    const wrapped: CommandRunner = {
+      runPowerShell: (script, options) => script.includes('TaOverlay')
+        ? Promise.resolve({ stdout: '', stderr: '', exitCode: 0 })
+        : r.runPowerShell(script, options),
+    };
+    expect(await runPilot('Son', 'do', { runner: wrapped, ui: new ScriptedConversation(), planner: planner(click, done) })).toBe('failed');
+    expect(scripts.some((s) => s.includes('InvokePattern'))).toBe(false);
   });
 
   it('demande l’accord avant un bouton dangereux et s’arrête au refus', async () => {
@@ -104,6 +155,21 @@ describe('barre flottante', () => {
     return { ui, sent, receive };
   }
   const text = (t: string) => ({ type: 'text', data: Buffer.from(t).toString('base64') });
+
+  it.each(['stop', 'closed'])('annule le clic si la barre reçoit %s pendant l’aperçu', async (type) => {
+    const { r, scripts } = runner();
+    const { ui, receive } = fake();
+    const wrapped: CommandRunner = {
+      async runPowerShell(script, options) {
+        const result = await r.runPowerShell(script, options);
+        if (script.includes('TaOverlay')) receive({ type });
+        return result;
+      },
+    };
+    expect(await runPilot('Son', 'do', { runner: wrapped, ui, planner: planner(click, done) })).toBe('stopped');
+    expect(scripts.some((s) => s.includes('InvokePattern'))).toBe(false);
+    expect(await ui.choose('Continuer ?', ['Oui'])).toBeNull();
+  });
 
   it('reçoit la demande, une précision en cours de route et le bouton Stop', async () => {
     const { ui, receive } = fake();
