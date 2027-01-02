@@ -22,9 +22,11 @@ describe('local UIA guide boundaries',()=>{
   expect(LOCAL_OVERLAY_UI).toContain('Fixture action not authorized.');
   expect(LOCAL_OVERLAY_UI).toContain('Confirmer cette action fictive');
   expect(LOCAL_OVERLAY_UI).toContain('FixtureArea($win');
+  expect(LOCAL_OVERLAY_UI).toContain('Capture finale non isolée.');
+  expect(LOCAL_OVERLAY_UI).toContain('techassist-visual-overlay-result.png');
  });
  it('captures only the fixture in CI and stops with Escape or visible button',()=>{
-  expect(LOCAL_OVERLAY_UI.match(/CopyFromScreen/g)).toHaveLength(1);
+  expect(LOCAL_OVERLAY_UI.match(/CopyFromScreen/g)).toHaveLength(2);
   expect(LOCAL_OVERLAY_UI).toContain("$env:GITHUB_ACTIONS -eq 'true' -and $env:CI -eq 'true'");
   expect(LOCAL_OVERLAY_UI).toContain('TECHASSIST FIXTURE UIA');
   expect(LOCAL_OVERLAY_UI).toContain('Arrêter le repère');
