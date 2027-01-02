@@ -1,0 +1,38 @@
+name: Essai du pilote (Windows)
+
+# Fabrique un programme d'essai et le teste sur un vrai Windows. Ne publie rien.
+on:
+  push:
+    branches: [feat/pilote-ecran]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  essai:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --workspace apps/agent --include-workspace-root
+      - name: Fabriquer le programme d'essai
+        shell: bash
+        run: |
+          npx --yes esbuild@0.24.0 apps/agent/src/cli.ts --bundle --platform=node --format=cjs --target=node22 --outfile=agent.cjs "--define:__AGENT_VERSION__=\"essai\""
+          echo '{"main":"agent.cjs","output":"sea.blob","disableExperimentalSEAWarning":true}' > sea-config.json
+          node --experimental-sea-config sea-config.json
+          mkdir essai
+          node -e "require('fs').copyFileSync(process.execPath,'essai/tech-assist-essai.exe')"
+          npx --yes postject@1.0.0-alpha.6 essai/tech-assist-essai.exe NODE_SEA_BLOB sea.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+          printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" /min tech-assist-essai.exe --essai-pilote\r\n' > essai/LANCER.cmd
+      - name: Essai automatique sur ce Windows
+        shell: pwsh
+        run: .\essai\tech-assist-essai.exe --essai-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tech-assist-essai
+          path: essai

@@ -15,6 +15,7 @@ import { HttpRemote, revokeShare, shareScreen } from './remoteAccess.js';
 import { makeSpeaker } from './speech.js';
 import { isAdmin, launchElevated, relaunchAsAdminIfNeeded } from './elevate.js';
 import { BarUi } from './pilot/bar.js';
+import { runEssai, runSmoke } from './pilot/essai.js';
 import { HttpPilotPlanner, type PilotPlanner } from './pilot/pilot.js';
 import { PowerShellRunner } from './powershell.js';
 import { repairMyPc } from './repairPc.js';
@@ -71,6 +72,13 @@ async function main() {
   if (process.platform !== 'win32') {
     console.error("Cet agent fonctionne uniquement sous Windows pour l'instant.");
     process.exit(2);
+  }
+
+  // Essais du pilote : avant la mise à jour automatique, qui remplacerait ce programme par la version publiée.
+  if (flag('essai-smoke')) process.exit((await runSmoke(new PowerShellRunner())) ? 0 : 1);
+  if (flag('essai-pilote')) {
+    await runEssai(new PowerShellRunner());
+    process.exit(0);
   }
 
   // Mise à jour automatique : avant tout le reste, jamais bloquante (sans Internet ou sans droits, on continue avec cette version).
