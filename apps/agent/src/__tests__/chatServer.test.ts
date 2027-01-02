@@ -435,3 +435,17 @@ describe('ChatUi — accès au guidage visuel',()=>{
   expect((await post(ui,'/visual',{})).status).toBe(409);
  });
 });
+
+ describe('Excel action entry from real local chat',()=>{
+ it('passes only explicit bounded request from authenticated UI; never a command or path',async()=>{
+  const ui=await start();let received:string|undefined;let calls=0;
+  ui.onVisual=q=>{received=q;calls++;return true};
+  const page=(await http(ui)).body;expect(page).toContain('id="excel-question"');expect(page).toContain('id="excel-run"');expect(page).toContain('Faire pour moi');
+  const question='Filtrer la colonne A sur « Sérum »';
+  expect((await post(ui,'/visual',{mode:'excel',question},{token:'fake'})).status).toBe(403);
+  expect((await post(ui,'/visual',{mode:'excel',question,path:'C:/private.csv'})).status).toBe(400);
+  expect((await post(ui,'/visual',{mode:'excel',question:'-File'})).status).toBe(400);
+  expect(calls).toBe(0);
+  expect((await post(ui,'/visual',{mode:'excel',question})).status).toBe(202);expect(received).toBe(question);expect(calls).toBe(1);
+ });
+ });
