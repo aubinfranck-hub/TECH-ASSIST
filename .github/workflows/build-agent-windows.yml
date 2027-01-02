@@ -63,7 +63,11 @@ jobs:
       - name: Recette de la fenêtre native microphone (exécutable réel, lecture seule)
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-assistance','--visual-smoke','--visual-mock-screen' -Wait -PassThru -RedirectStandardOutput visual-out.txt -RedirectStandardError visual-err.txt
+          node scripts/visual-recette-smoke.mjs --image-only red-recipe.jpg
+          Add-Type -AssemblyName System.Drawing
+          $bmp = [Drawing.Bitmap]::FromFile((Join-Path (Get-Location) 'red-recipe.jpg'))
+          try { $px=$bmp.GetPixel(16,16); if ($bmp.Width -ne 32 -or $bmp.Height -ne 32 -or $px.R -lt 240 -or $px.G -gt 15 -or $px.B -gt 15) { throw 'JPEG synthétique non rouge' } } finally { $bmp.Dispose() }
+          $p = Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-recette','--visual-smoke','--visual-mock-screen' -Wait -PassThru -RedirectStandardOutput visual-out.txt -RedirectStandardError visual-err.txt
           Get-Content visual-out.txt, visual-err.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0 -or -not (Select-String -Path visual-out.txt -Pattern 'VISUAL_MICROPHONE_SMOKE_OK' -Quiet)) { throw "Recette visuelle non validée" }
           foreach ($s in @('microphone','audio','disk')) { if (-not (Test-Path "techassist-visual-$s.png") -or -not (Select-String -Path visual-out.txt -Pattern "VISUAL_SCENARIO_OK $s" -Quiet)) { throw "Recette du scénario $s non confirmée" } }
@@ -73,6 +77,7 @@ jobs:
           foreach ($s in @('microphone','audio','disk')) { if (-not (Select-String -Path visual-gui-out.txt -Pattern "VISUAL_SCENARIO_OK $s" -Quiet)) { throw "Recette GUI du scénario $s non confirmée" } }
           if (-not (Select-String -Path visual-out.txt -Pattern 'VISUAL_BRIDGE_MOCK_OK' -Quiet) -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_BRIDGE_MOCK_OK' -Quiet)) { throw 'Pont visuel mock non confirmé' }
           if (-not (Test-Path techassist-visual-contextuel.png)) { throw 'Capture du guidage contextuel simulé absente' }
+          Set-Content -Path 'Ouvrir-Recette-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-recette','if errorlevel 1 pause'
           Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-assistance','if errorlevel 1 pause'
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
       - name: Manifeste de mise à jour
@@ -94,6 +99,7 @@ jobs:
             tech-assist-agent-console.exe
             latest.json
             Ouvrir-Assistance-Visuelle.cmd
+            Ouvrir-Recette-Visuelle.cmd
             techassist-visual-microphone.png
             techassist-visual-audio.png
             techassist-visual-disk.png

@@ -20,10 +20,10 @@ async function reserve(installId:string,requestId:string,attempts:number){
     const dupe=await db.query("SELECT 1 FROM audit_logs WHERE action='agent.visual.reserved' AND actor_id=$1 AND details->>'requestId'=$2 LIMIT 1",[installId,requestId]);
     if(dupe.rowCount)throw new VisualError(409,'visual_duplicate');
     const limits=await db.query(
-      "SELECT coalesce(sum((details->>'attempts')::int) FILTER (WHERE session_id=$1),0)::int AS session, coalesce(sum((details->>'attempts')::int) FILTER (WHERE actor_id=$2 AND created_at>now()-interval '15 minutes'),0)::int AS recent, coalesce(sum((details->>'attempts')::int) FILTER (WHERE created_at>now()-interval '1 day'),0)::int AS daily FROM audit_logs WHERE action='agent.visual.reserved'",
+      "SELECT coalesce(sum((details->>'attempts')::int) FILTER (WHERE session_id=$1),0)::int AS session, coalesce(sum((details->>'attempts')::int) FILTER (WHERE actor_id=$2 AND created_at>now()-interval '15 minutes'),0)::int AS recent, coalesce(sum((details->>'attempts')::int) FILTER (WHERE created_at>now()-interval '1 day'),0)::int AS daily,coalesce(sum((details->>'attempts')::int),0)::int AS total FROM audit_logs WHERE action='agent.visual.reserved'",
       [session.id,installId]);
     const n=limits.rows[0];
-    if(n.session+attempts>10||n.recent+attempts>5||n.daily+attempts>100)throw new VisualError(429,'visual_budget');
+    if((process.env.VISUAL_RECETTE_MODE==='1'&&n.total+attempts>2)||n.session+attempts>10||n.recent+attempts>5||n.daily+attempts>100)throw new VisualError(429,'visual_budget');
     await logAudit(db,{actorType:'client',actorId:installId,sessionId:session.id,orderId:session.order_id,action:'agent.visual.reserved',details:{requestId,attempts}});
     await db.query('COMMIT');
     return session.id as string;
@@ -35,6 +35,7 @@ export function createVisualRouter(fetchImpl:typeof fetch=fetch){
     res.set('Cache-Control','no-store');
     const input=visualInput(req.body);
     if(!input)return res.status(400).json({code:'visual_consent_or_image_invalid'});
+    if(process.env.VISUAL_RECETTE_MODE==='1'&&req.appInstall!.id!=='00000000-0000-4000-8000-000000018796')return res.status(403).json({code:'visual_recipe_account_only'});
     if(req.appInstall!.platform!=='windows')return res.status(403).json({code:'visual_windows_only'});
     const configs=visualConfigs(input.providers);
     if(!configs.length)return res.status(503).json({code:'visual_not_configured'});

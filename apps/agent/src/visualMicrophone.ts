@@ -8,20 +8,22 @@ import { MICROPHONE_UI } from './visualMicrophoneUi.js';
 
 export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke,[switch]$InitialMicrophone,[switch]$MockScreen)\n$ErrorActionPreference='Stop'\n$source=@'\n" + MICROPHONE_CS + "\n'@\nAdd-Type -TypeDefinition $source -ErrorAction Stop\n" + MICROPHONE_UI;
 
-export async function runVisualMicrophone(smoke = false, initialMicrophone = false, mockScreen = false): Promise<number> {
+export async function runVisualMicrophone(smoke = false, initialMicrophone = false, mockScreen = false, recette = false): Promise<number> {
   const mock = smoke && mockScreen;
-  const bridge = !smoke || mock ? await startVisualBridge(mock ? {token:()=> 'mock-account',fetchImpl:async(_url,init)=>{
+  const bridge = !smoke || mock ? await startVisualBridge(mock ? {recette,token:()=> 'mock-account',fetchImpl:async(_url,init)=>{
+    if(recette&&String(_url)!=='http://127.0.0.1:18796/api/app/visual/analyze')throw Error('mock tunnel address');
     const b=JSON.parse(String(init?.body));
     if(b.consent!==true||b.reviewed!==true||!b.image||b.providers[0]!=='gemini') throw Error('mock consent');
     return Response.json({observations:['SIMULATION CI : formulaire TechAssist visible'],steps:['Lire la consigne affichée.'],confidence:'medium',provider:'gemini',model:'mock',fallback:false});
-  }} : {}) : undefined;
+  }} : {recette}) : undefined;
   // Native local window. Neither user-provided script nor privileged child process.
   const dir = await mkdtemp(join(tmpdir(), 'techassist-visual-'));
   const file = join(dir, 'microphone.ps1');
   try {
     const env={...process.env};
     for(const key of ['GEMINI_API_KEY','DEEPSEEK_API_KEY','TECH_ASSIST_TOKEN','JWT_SECRET','SESSION_SECRETS_KEY']) delete env[key];
-    delete env.TECHASSIST_VISUAL_URL; delete env.TECHASSIST_VISUAL_SECRET;
+    delete env.TECHASSIST_VISUAL_URL; delete env.TECHASSIST_VISUAL_SECRET; delete env.TECHASSIST_VISUAL_RECETTE;
+    if(recette)env.TECHASSIST_VISUAL_RECETTE='1';
     if(bridge){env.TECHASSIST_VISUAL_URL=bridge.url;env.TECHASSIST_VISUAL_SECRET=bridge.secret;}
     await writeFile(file, '\ufeff' + VISUAL_MICROPHONE_SCRIPT, { encoding: 'utf8', flag: 'wx' });
     return await new Promise<number>((resolve, reject) => {
