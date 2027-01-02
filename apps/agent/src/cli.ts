@@ -72,6 +72,16 @@ async function main() {
     process.exit(2);
   }
 
+  // Explicit confirmation flag: fixed red synthetic image, never a user screen.
+  if(flag('visual-synthetic-paid')||flag('visual-synthetic-mock')){
+    const paid=flag('visual-synthetic-paid');
+    const provider=arg(paid?'visual-synthetic-paid':'visual-synthetic-mock');
+    const smoke=flag('visual-smoke');const mock=flag('visual-mock-screen');
+    if(!flag('visual-recette')||(provider!=='gemini'&&provider!=='deepseek')|| (paid&&(smoke||mock||flag('visual-synthetic-mock'))) || (!paid&&(!smoke||!mock))){
+      console.error('Preuve synthétique refusée : recette explicite et moteur unique obligatoires.');process.exitCode=2;return;
+    }
+    process.exitCode=await runVisualMicrophone(smoke,false,mock,true,provider);return;
+  }
   // Recette visuelle isolée : avant mise à jour, raccourcis, droits admin, réseau et compte.
   if (flag('visual-microphone') || flag('visual-assistance') || flag('visual-recette')) {
     process.exitCode = await runVisualMicrophone(flag('visual-smoke'), flag('visual-microphone'), flag('visual-mock-screen'), flag('visual-recette'));
