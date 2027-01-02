@@ -16,7 +16,7 @@ export async function runVisualMicrophone(smoke = false, initialMicrophone = fal
     if(recette&&String(_url)!=='http://127.0.0.1:18796/api/app/visual/analyze')throw Error('mock tunnel address');
     const b=JSON.parse(String(init?.body));
     if(b.consent!==true||b.reviewed!==true||!b.image||b.providers[0]!== (syntheticProvider||'gemini') || (syntheticProvider&&!b.image.startsWith('/9j/'))) throw Error('mock consent');
-    return Response.json({observations:['SIMULATION CI : formulaire TechAssist visible'],steps:['Lire la consigne affichée.'],confidence:'medium',provider:syntheticProvider||'gemini',model:'mock',fallback:false});
+    return Response.json({observations:['SIMULATION CI : formulaire TechAssist visible','Image carrée uniformément rouge, élément visible.'],steps:['Lire la consigne affichée.'],confidence:'medium',provider:syntheticProvider||'gemini',model:'mock',fallback:false});
   }} : {recette,syntheticProvider}) : undefined;
   // Native local window. Neither user-provided script nor privileged child process.
   const dir = await mkdtemp(join(tmpdir(), 'techassist-visual-'));
