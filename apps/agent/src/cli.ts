@@ -72,6 +72,12 @@ async function main() {
     process.exit(2);
   }
 
+  // Explicit fixture-only context recipe, no account or production endpoint.
+  if(flag('visual-context-recette-fixture')){
+    const mock=flag('confirm-context-mock'),paid=flag('confirm-context-paid');
+    if(mock===paid){console.error('Choisissez exactement une confirmation recette mock ou deux requêtes fictives payantes.');process.exitCode=2;return;}
+    process.exitCode=await runVisualMicrophone(false,false,false,false,mock?'mock':'deepseek');return;
+  }
   // Recette visuelle isolée : avant mise à jour, raccourcis, droits admin, réseau et compte.
   if (flag('visual-microphone') || flag('visual-assistance') || flag('visual-demo-fixture')) {
     process.exitCode = await runVisualMicrophone(flag('visual-smoke'), flag('visual-microphone'), flag('visual-mock-screen'), flag('visual-demo-fixture'));
