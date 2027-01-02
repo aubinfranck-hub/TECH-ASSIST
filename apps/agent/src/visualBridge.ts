@@ -64,7 +64,7 @@ export async function startVisualBridge(options:BridgeOptions={}){
     return send(200,result);
    }
    const safe=(a:unknown)=>Array.isArray(a)&&a.length<=3&&a.every(v=>typeof v==='string'&&v.length<=260);
-   if(!safe(result.observations)||!safe(result.steps)||!['low','medium','high'].includes(result.confidence)||!data.providers.includes(result.provider)||typeof result.model!=='string'||result.model.length>81)return send(422,{error:'Suggestion invalide, écartée.'});
+   if(!safe(result.observations)||!safe(result.steps)||!['low','medium','high'].includes(result.confidence)||!(data.providers as unknown[]).includes(result.provider)||typeof result.model!=='string'||result.model.length>81)return send(422,{error:'Suggestion invalide, écartée.'});
    return send(200,{observations:result.observations,steps:result.steps,confidence:result.confidence,provider:result.provider,model:result.model,fallback:result.fallback===true});
   }catch{return send(503,{error:'Analyse non confirmée ou délai dépassé. Aucun nouvel envoi automatique.'});}
   finally{busy=false;res.off('close',disconnect);}
