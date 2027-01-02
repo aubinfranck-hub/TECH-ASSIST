@@ -85,6 +85,8 @@ jobs:
           foreach ($log in @('visual-out.txt','visual-gui-out.txt')) {
             if (@(Select-String -Path $log -Pattern '^APP_GUIDE_OK ').Count -ne 9 -or -not (Select-String -Path $log -Pattern '^APP_HANDOFF_NO_NETWORK_OK$' -Quiet) -or -not (Select-String -Path $log -Pattern '^APP_TEXT_DRAFT_OK$' -Quiet)) { throw 'Guides applications non confirmés' }
           }
+          foreach ($log in @('visual-out.txt','visual-gui-out.txt')) { if (-not (Select-String -Path $log -Pattern 'VISUAL_ILLUSTRATIONS_OK' -Quiet)) { throw 'Illustrations natives non confirmées' } }
+          foreach ($art in @('outlook','word','excel','chrome')) { if (-not (Test-Path "techassist-visual-art-$art.png")) { throw "Illustration $art absente" } }
           if (-not (Test-Path techassist-visual-applications.png)) { throw 'Capture applications absente' }
           Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-assistance','if errorlevel 1 pause'
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
@@ -112,6 +114,7 @@ jobs:
             techassist-visual-contextuel.png
             techassist-visual-compact.png
             techassist-visual-applications.png
+            techassist-visual-art-*.png
           if-no-files-found: error
       - name: Captures natives légères (CI uniquement)
         uses: actions/upload-artifact@v4
