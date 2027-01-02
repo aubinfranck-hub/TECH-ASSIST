@@ -87,6 +87,27 @@ try{
   await microphone.click();await page.getByRole('button',{name:'Autoriser et dicter'}).click();
   await page.getByRole('button',{name:'■ Arrêter la dictée'}).click();
   assert.equal(await page.evaluate(()=>window.__voice.stops),1);
+  await input.fill('Brouillon à conserver');
+  await microphone.click();await page.getByRole('button',{name:'Autoriser et dicter'}).click();
+  const started=await page.evaluate(()=>window.__voice.starts);
+  const aborted=await page.evaluate(()=>window.__voice.aborts);
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));});
+  await page.getByText('Dictée interrompue : page masquée.',{exact:false}).waitFor();
+  assert.equal(await page.evaluate(()=>window.__voice.aborts),aborted+1);
+  assert.equal(await input.inputValue(),'Brouillon à conserver');
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'));});
+  assert.equal(await page.evaluate(()=>window.__voice.starts),started,'No automatic restart after visibility change');
+  await microphone.waitFor();
+  await microphone.click();await page.getByRole('button',{name:'Autoriser et dicter'}).click();
+  await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+  assert.equal(await page.evaluate(()=>window.__voice.aborts),aborted+2);
+  assert.equal(await input.inputValue(),'Brouillon à conserver');
+  await page.evaluate(()=>window.__voice.voices=[{lang:'fr-FR',localService:true,default:true}]);
+  await listen.click();await page.getByRole('button',{name:'Arrêter la lecture'}).waitFor();
+  const cancelled=await page.evaluate(()=>window.__voice.cancels);
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));});
+  assert.equal(await page.evaluate(()=>window.__voice.cancels),cancelled+1);
+  console.log('MOBILE_AUDIO_HIDDEN_OK: immediate abort, no automatic restart, draft retained, local reading stopped');
   assert.deepEqual(bad,[]);assert.equal(posts.length,1);
   console.log('MOBILE_AUDIO_MOCK_OK: local voice, stop, consent, no auto send, error, explicit send only');
 }finally{await browser?.close();try{if(process.platform!=='win32'&&server.pid)process.kill(-server.pid,'SIGTERM');else server.kill();}catch{}}
