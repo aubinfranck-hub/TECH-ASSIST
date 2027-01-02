@@ -25,16 +25,16 @@ export function Layout() {
         <div className="ta-container flex h-[68px] items-center justify-between gap-4 sm:h-[76px]">
           <Link to="/" aria-label="Tech Assist - Accueil" className="shrink-0"><Brand /></Link>
 
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="Navigation principale">
-            <a href="/#modes" className="ta-nav-link">Deux modes d’assistance</a>
+          <nav className="hidden shrink-0 items-center gap-0.5 whitespace-nowrap xl:flex" aria-label="Navigation principale">
+            <a href="/#modes" className="ta-nav-link">Nos assistances</a>
             <a href="/#applications" className="ta-nav-link">Applications</a>
             <a href="/#comment" className="ta-nav-link">Comment ça marche</a>
             <a href="/#suivre" className="ta-nav-link">Suivre ma demande</a>
-            <Link to="/technicien" className="ml-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50">Espace technicien</Link>
-            <a href="/#telecharger" className="ml-1 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-700">Télécharger</a>
+            <Link to="/technicien" className="ml-2 shrink-0 whitespace-nowrap rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50">Espace technicien</Link>
+            <a href="/#telecharger" className="ml-1 shrink-0 whitespace-nowrap rounded-lg bg-brand-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-brand-700">Télécharger</a>
           </nav>
 
-          <details ref={mobileMenu} className="group relative lg:hidden">
+          <details ref={mobileMenu} className="group relative xl:hidden">
             <summary className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-xl border border-slate-300 bg-white marker:hidden" aria-label="Menu">
               <svg width="19" height="19" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 5h12M3 9h12M3 13h12" /></svg>
             </summary>
