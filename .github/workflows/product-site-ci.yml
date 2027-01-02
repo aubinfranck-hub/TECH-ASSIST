@@ -28,6 +28,8 @@ jobs:
         run: TA_PLAYWRIGHT_MODULE="$RUNNER_TEMP/ta-browser/node_modules/playwright/index.mjs" node apps/web/scripts/product-site-smoke.mjs
       - name: Recette de la fenêtre locale illustrée
         run: TA_PLAYWRIGHT_MODULE="$RUNNER_TEMP/ta-browser/node_modules/playwright/index.mjs" node apps/web/scripts/local-chat-illustration-smoke.mjs
+      - name: Recette client et technicien (API fictive, sans transport RustDesk)
+        run: TA_PLAYWRIGHT_MODULE="$RUNNER_TEMP/ta-browser/node_modules/playwright/index.mjs" node apps/web/scripts/personal-support-smoke.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

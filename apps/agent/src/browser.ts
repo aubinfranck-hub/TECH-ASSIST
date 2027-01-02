@@ -56,3 +56,14 @@ export function cleanupProfile(plan: LaunchPlan | null): void {
     /* sans importance : dossier temporaire */
   }
 }
+
+/** A launched process is not evidence of a visible chat: require the local SSE connection. */
+export function fallbackOnUnconnected(connected:()=>boolean,fallback:()=>void,delay=8000){
+ let tried=false;
+ const once=()=>{if(!tried&&!connected()){tried=true;fallback();}};
+ const timer=setTimeout(once,delay);timer.unref();
+ return {onFailure:once,cancel:()=>clearTimeout(timer)};
+}
+export function safeBrowserUrl(value:string):boolean{
+ try{const u=new URL(value);return LOCAL_URL.test(value)||(u.protocol==='https:'&&!u.username&&!u.password&&!/[\x00-\x1f\x7f]/.test(value));}catch{return false;}
+}

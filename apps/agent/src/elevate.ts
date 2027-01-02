@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 
 /**
  * Droits administrateur : la plupart des réparations (services, fichiers système, nettoyage) les exigent.
- * Au lancement, si l'agent n'est pas administrateur, il se relance une fois avec la demande de Windows
+ * Le produit ouvre son chat sans élévation. Une relance demandée après diagnostic utilise la demande Windows
  * (fenêtre « Contrôle de compte d'utilisateur ») : le client voit et accepte lui-même, rien n'est contourné.
  */
 
@@ -64,7 +64,7 @@ export async function launchElevated(argv: string[], execPath = process.execPath
   const command = elevationCommand(execPath, argv);
   if (!command) return false;
   return new Promise((resolve) => {
-    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], {
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
       stdio: 'ignore',
       windowsHide: true,
     });

@@ -725,6 +725,18 @@ async function ownedOpenSession(sessionId: string, installId: string) {
   return rows[0] ?? null;
 }
 
+/** Le dossier personnalisé n'est ouvert que par le détenteur du jeton d'installation lié à la session. */
+appRouter.get('/app/sessions/:id/personal-support', limiter, requireAppInstall, async (req, res) => {
+  await expireOverdueSessions(pool);
+  const owned = await ownedOpenSession(req.params.id!, req.appInstall!.id);
+  if (!owned) return res.status(404).json({ error: 'Session introuvable' });
+  if (owned.human_included === false) return res.status(402).json({ error: 'human_not_included' });
+  const { rows } = await pool.query(`SELECT session_code FROM sessions WHERE id=$1 AND mode='humain' AND status IN ('created','waiting_technician','active')`,[owned.id]);
+  if (!rows[0]) return res.status(409).json({error: 'Demande personnalisée non ouverte'});
+  res.set('Cache-Control','no-store');
+  res.json({ code: rows[0].session_code });
+});
+
 /**
  * Prise en main du PC par l'agent Windows : réglages du serveur RustDesk (`custom: false` = réseau public RustDesk).
  * L'agent épingle lui-même la version et l'empreinte du client RustDesk : le serveur ne lui dit jamais quoi télécharger.

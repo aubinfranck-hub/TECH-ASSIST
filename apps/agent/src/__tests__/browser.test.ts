@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appWindowPlan, browserCandidates, cleanupProfile } from '../browser.js';
+import { appWindowPlan, browserCandidates, cleanupProfile, fallbackOnUnconnected, safeBrowserUrl } from '../browser.js';
 
 const env = { 'ProgramFiles(x86)': 'C:\\Program Files (x86)', ProgramFiles: 'C:\\Program Files', LOCALAPPDATA: 'C:\\Users\\Awa\\AppData\\Local' } as NodeJS.ProcessEnv;
 const URL_OK = 'http://127.0.0.1:51234/?t=abcDEF0123';
@@ -38,4 +38,16 @@ describe('fenêtre de Tech Assist (Edge ou Chrome en « fenêtre d\'application 
     expect(() => cleanupProfile(null)).not.toThrow();
     expect(() => cleanupProfile({ command: 'x', args: [], profileDir: 'C:\\Users\\Awa\\Documents' })).not.toThrow();
   });
+});
+
+describe('fallback browser startup',()=>{
+ it('opens once on process error or lack of SSE, and not after connection',async()=>{
+  let n=0, connected=false;
+  const g=fallbackOnUnconnected(()=>connected,()=>n++,5);g.onFailure();g.onFailure();await new Promise(r=>setTimeout(r,10));expect(n).toBe(1);g.cancel();
+  connected=true;const h=fallbackOnUnconnected(()=>connected,()=>n++,5);h.onFailure();await new Promise(r=>setTimeout(r,10));expect(n).toBe(1);h.cancel();
+ });
+ it('accepts local chat or HTTPS only; no credentials or shell protocol',()=>{
+  expect(safeBrowserUrl(URL_OK)).toBe(true);expect(safeBrowserUrl('https://example.com/payment')).toBe(true);
+  for(const x of ['file:///C:/bad','javascript:alert(1)','https://user:pass@example.com','http://evil.example'])expect(safeBrowserUrl(x)).toBe(false);
+ });
 });

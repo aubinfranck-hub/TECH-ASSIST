@@ -209,6 +209,34 @@ describe('Tech Assist API — parcours commande → paiement → diagnostic/sess
       }
     }
 
+    it('personnalisée : client autorise par son code, technicien assigné uniquement, aucun secret, révocation et arrêt', async () => {
+      const owner = await createTechnician();
+      const other = await createAdmin();
+      const { sessionId, sessionCode } = await createActiveSession(owner);
+      const path = `/api/sessions/${sessionId}`;
+      const credentials = `/api/technician/sessions/${sessionId}/remote-credentials`;
+      const payload = { sessionCode, remotePeerId: '123456789', consent: true };
+      expect((await request(app).get(credentials)).status).toBe(401);
+      expect((await request(app).get(credentials).set('Authorization', `Bearer ${owner}`)).status).toBe(403);
+      expect((await request(app).post(path+'/manual-pair').send({...payload, consent: false})).status).toBe(400);
+      expect((await request(app).post(path+'/manual-pair').send({...payload, sessionCode: '000000000'})).status).toBe(409);
+      expect((await request(app).post(path+'/manual-pair').send(payload)).status).toBe(201);
+      const view = await request(app).get(credentials).set('Authorization', `Bearer ${owner}`);
+      expect(view.status).toBe(200);
+      expect(view.body).toMatchObject({remotePeerId: '123456789', remotePassword: null, manual: true});
+      expect(view.headers['cache-control']).toBe('no-store');
+      expect((await request(app).get(credentials).set('Authorization', `Bearer ${other}`)).status).toBe(403);
+      expect((await request(app).post(path+'/manual-revoke').send({sessionCode:'000000000'})).status).toBe(403);
+      expect((await request(app).post(path+'/manual-revoke').send({sessionCode})).status).toBe(200);
+      expect((await request(app).get(credentials).set('Authorization', `Bearer ${owner}`)).status).toBe(403);
+      const state = await pool.query('SELECT remote_peer_id, remote_password_encrypted, remote_paired_at, consent_control_at FROM sessions WHERE id=$1',[sessionId]);
+      expect(state.rows[0]).toEqual({remote_peer_id:null,remote_password_encrypted:null,remote_paired_at:null,consent_control_at:null});
+      expect((await request(app).post(path+'/manual-pair').send(payload)).status).toBe(201);
+      expect((await request(app).post(path+'/stop').send({stoppedBy:'client',sessionCode})).status).toBe(200);
+      expect((await request(app).get(credentials).set('Authorization', `Bearer ${owner}`)).status).toBe(409);
+      expect((await request(app).post(path+'/manual-pair').send(payload)).status).toBe(409);
+    });
+
     it('renvoie 503 si le serveur RustDesk n\'est pas configuré', async () => {
       const res = await request(app).get('/api/remote-config');
       expect(res.status).toBe(503);
