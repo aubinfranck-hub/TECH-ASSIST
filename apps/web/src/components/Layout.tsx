@@ -21,7 +21,7 @@ export function Layout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f7f8fa]">
-      <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white">
         <div className="ta-container flex h-[68px] items-center justify-between gap-4 sm:h-[76px]">
           <Link to="/" aria-label="Tech Assist - Accueil" className="shrink-0"><Brand /></Link>
 
