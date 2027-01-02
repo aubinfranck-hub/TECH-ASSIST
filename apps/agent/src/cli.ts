@@ -234,6 +234,7 @@ async function main() {
     }
   }
 
+  chat.setServiceConnection(online||startedSession?'ready':'local');
   chat.progress(2);
   // Le bouton « Parler à un technicien » : on retient si le serveur a bien enregistré la demande (c'est lui qui alerte les techniciens).
   let buttonHandoff: Promise<boolean> | null = null;
