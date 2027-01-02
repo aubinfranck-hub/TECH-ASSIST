@@ -8,11 +8,11 @@ import { LOCAL_OVERLAY_UI } from './visualLocalOverlay.js';
 import { EXCEL_FILTER_UI } from './excelFilterLocal.js';
 import { MICROPHONE_UI } from './visualMicrophoneUi.js';
 
-export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke,[switch]$InitialMicrophone,[switch]$MockScreen,[switch]$DemoFixture,[string]$ExcelFilterRequest='')\n$ErrorActionPreference='Stop'\n$source=@'\n" + MICROPHONE_CS + "\n'@\nAdd-Type -TypeDefinition $source -ErrorAction Stop\n" + LOCAL_OVERLAY_UI + '\n' + EXCEL_FILTER_UI + '\n' + MICROPHONE_UI;
+export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke,[switch]$InitialMicrophone,[switch]$MockScreen,[switch]$DemoFixture,[string]$ExcelFilterRequest='',[switch]$ExcelProduct)\n$ErrorActionPreference='Stop'\n$source=@'\n" + MICROPHONE_CS + "\n'@\nAdd-Type -TypeDefinition $source -ErrorAction Stop\n" + LOCAL_OVERLAY_UI + '\n' + EXCEL_FILTER_UI + '\n' + MICROPHONE_UI;
 
-export async function runVisualMicrophone(smoke = false, initialMicrophone = false, mockScreen = false, demoFixture = false, excelFilterRequest?:string): Promise<number> {
+export async function runVisualMicrophone(smoke = false, initialMicrophone = false, mockScreen = false, demoFixture = false, excelFilterRequest?:string,excelProduct=false): Promise<number> {
   const mock = !excelFilterRequest && !demoFixture && smoke && mockScreen;
-  const bridge = !excelFilterRequest && !demoFixture && (!smoke || mock) ? await startVisualBridge(mock ? {token:()=> 'mock-account',fetchImpl:async(_url,init)=>{
+  const bridge = (!excelFilterRequest || excelProduct) && !demoFixture && (!smoke || mock) ? await startVisualBridge(mock ? {token:()=> 'mock-account',fetchImpl:async(_url,init)=>{
     if(String(_url).endsWith('/visual/context/status'))return Response.json({available:true,excelFilterAvailable:true});
     const b=JSON.parse(String(init?.body));
     if(String(_url).endsWith('/visual/context')){
@@ -33,7 +33,7 @@ export async function runVisualMicrophone(smoke = false, initialMicrophone = fal
     if(bridge){env.TECHASSIST_VISUAL_URL=bridge.url;env.TECHASSIST_CONTEXT_URL=bridge.contextUrl;env.TECHASSIST_CONTEXT_STATUS_URL=bridge.contextStatusUrl;env.TECHASSIST_EXCEL_FILTER_URL=bridge.excelFilterUrl;env.TECHASSIST_VISUAL_SECRET=bridge.secret;}
     await writeFile(file, '\ufeff' + VISUAL_MICROPHONE_SCRIPT, { encoding: 'utf8', flag: 'wx' });
     return await new Promise<number>((resolve, reject) => {
-      const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Normal', '-File', file, ...(smoke ? ['-Smoke'] : []), ...(initialMicrophone ? ['-InitialMicrophone'] : []), ...(mock ? ['-MockScreen'] : []), ...(demoFixture ? ['-DemoFixture'] : []), ...(excelFilterRequest ? ['-ExcelFilterRequest',excelFilterRequest] : [])], {
+      const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Normal', '-File', file, ...(smoke ? ['-Smoke'] : []), ...(initialMicrophone ? ['-InitialMicrophone'] : []), ...(mock ? ['-MockScreen'] : []), ...(demoFixture ? ['-DemoFixture'] : []), ...(excelFilterRequest ? ['-ExcelFilterRequest',excelFilterRequest] : []), ...(excelProduct ? ['-ExcelProduct'] : [])], {
         // Do not set SW_HIDE for the native interactive window.
         env, windowsHide: false, stdio: ['ignore', 'inherit', 'inherit'],
       });
