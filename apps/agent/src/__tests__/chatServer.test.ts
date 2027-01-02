@@ -462,3 +462,9 @@ describe('deux rôles TechAssist : assistant autonome local et assistance connec
   expect((await post(ui,'/visual',{mode:'arbitrary',question})).status).toBe(400);
  });
 });
+
+it('le bouton assistance avant authentification choisit la connexion, sans handoff ni email imposé',async()=>{
+ const ui=await start();const decision=ui.chooseOnlineService();
+ expect((await post(ui,'/handoff',{})).status).toBe(204);
+ expect(await decision).toBe(0);expect(ui.wasHandedOff()).toBe(false);
+});
