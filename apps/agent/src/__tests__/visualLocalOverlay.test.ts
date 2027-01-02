@@ -13,12 +13,15 @@ describe('local UIA guide boundaries',()=>{
   expect(LOCAL_OVERLAY_UI).toContain('AtPoint($win');
   expect(LOCAL_OVERLAY_UI).toContain('Élément modifié : repère arrêté.');
  });
- it('has only one programmatic test invocation and requires CI plus exact owned fixture identity',()=>{
+ it('has one bounded invocation and requires CI, explicit demo or confirmation plus exact owned fixture identity',()=>{
   expect(LOCAL_OVERLAY_UI.match(/\.Invoke\(\)/g)).toHaveLength(1);
   expect(LOCAL_OVERLAY_UI).toContain("$env:GITHUB_ACTIONS -ne 'true' -or $env:CI -ne 'true'");
   expect(LOCAL_OVERLAY_UI).toContain('$window.Pid -ne $proc.Id');
   expect(LOCAL_OVERLAY_UI).toContain('$fresh.Rid -ne $element.Rid');
   expect(LOCAL_OVERLAY_UI).toContain('CI fixture target refused.');
+  expect(LOCAL_OVERLAY_UI).toContain('Fixture action not authorized.');
+  expect(LOCAL_OVERLAY_UI).toContain('Confirmer cette action fictive');
+  expect(LOCAL_OVERLAY_UI).toContain('FixtureArea($win');
  });
  it('captures only the fixture in CI and stops with Escape or visible button',()=>{
   expect(LOCAL_OVERLAY_UI.match(/CopyFromScreen/g)).toHaveLength(1);
