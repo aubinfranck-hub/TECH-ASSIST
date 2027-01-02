@@ -20,6 +20,11 @@ async function register(){
  expect(res.status).toBe(201);return res.body.token as string;
 }
 const auth=(token:string)=>({Authorization:'Bearer '+token});
+async function pilotFor(session:string,sessionMax=3,dailyMax=3){
+ const r=await pool.query('SELECT o.app_install_id FROM sessions s JOIN orders o ON o.id=s.order_id WHERE s.id=$1',[session]);
+ process.env.VISUAL_CONTEXT_PILOT_INSTALL_IDS=r.rows[0].app_install_id;
+ process.env.VISUAL_CONTEXT_PILOT_SESSION_MAX=String(sessionMax);process.env.VISUAL_CONTEXT_PILOT_DAILY_MAX=String(dailyMax);
+}
 async function started(){
  const token=await register();const r=await request(app).post('/api/app/assistance').set(auth(token)).send({});expect(r.status).toBe(201);return {token,id:r.body.session.id as string};
 }
@@ -30,7 +35,7 @@ const analyze=(token:string,b:unknown)=>request(app).post('/api/app/visual/analy
 describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
  beforeAll(async()=>{await applyMigrations();});
  beforeEach(async()=>{await truncateAll();mock.mockReset();mock.mockImplementation(async()=>okGemini());process.env.AI_AGENT_ENABLED='true';process.env.VISUAL_AI_ENABLED='true';process.env.GEMINI_API_KEY='gemini-test';process.env.DEEPSEEK_API_KEY='deepseek-test';});
- afterEach(()=>{delete process.env.AI_AGENT_ENABLED;delete process.env.VISUAL_AI_ENABLED;delete process.env.VISUAL_CONTEXT_AI_ENABLED;delete process.env.GEMINI_API_KEY;delete process.env.DEEPSEEK_API_KEY;});
+ afterEach(()=>{delete process.env.AI_AGENT_ENABLED;delete process.env.VISUAL_AI_ENABLED;delete process.env.VISUAL_CONTEXT_AI_ENABLED;delete process.env.VISUAL_CONTEXT_PILOT_INSTALL_IDS;delete process.env.VISUAL_CONTEXT_PILOT_SESSION_MAX;delete process.env.VISUAL_CONTEXT_PILOT_DAILY_MAX;delete process.env.GEMINI_API_KEY;delete process.env.DEEPSEEK_API_KEY;});
  afterAll(async()=>{await pool.end();});
  it('réserve une fois, Gemini succès sans deuxième destination, audit sans capture/texte',async()=>{
   const {token}=await started();const b=body(['gemini','deepseek']);const r=await analyze(token,b);
@@ -88,7 +93,10 @@ describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
  });
  it('DeepSeek context: authenticated reviewed exact controls only, one attempt, no title or image, no fallback',async()=>{
   process.env.VISUAL_CONTEXT_AI_ENABLED='true';
-  const {token}=await started(),id='a'.repeat(32);
+  const {token,id:sessionId}=await started(),id='a'.repeat(32);
+  const status=()=>request(app).get('/api/app/visual/context/status').set(auth(token));
+  expect((await status()).body.available).toBe(false);
+  await pilotFor(sessionId,2,2);expect((await status()).body.available).toBe(true);expect(mock).not.toHaveBeenCalled();
   const b={requestId:randomUUID(),application:'excel',question:'Comment filtrer ?',controls:[{id,role:'button',label:'Filtrer'}],reviewed:true,consent:true,provider:'deepseek'};
   const call=(token:string,body:unknown)=>request(app).post('/api/app/visual/context').set(auth(token)).send(body as object);
   const ok=()=>Response.json({choices:[{message:{content:JSON.stringify({kind:'target',targetId:id,text:'Commande visible.',confidence:'high'})}}]});
@@ -100,19 +108,27 @@ describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
   expect(payload.model).toBe('deepseek-flash');expect(payload.max_tokens).toBe(300);
   expect(JSON.parse(payload.messages[1].content)).toEqual({application:b.application,question:b.question,controls:b.controls});
   expect(JSON.stringify(payload)).not.toContain('data:image');
-  expect((await pool.query("SELECT details FROM audit_logs WHERE action='agent.visual.reserved'")).rows).toEqual([{details:{requestId:b.requestId,attempts:1}}]);
+  expect((await pool.query("SELECT details FROM audit_logs WHERE action='agent.visual.reserved'")).rows).toEqual([{details:{requestId:b.requestId,attempts:1,kind:'context'}}]);
   expect((await call(token,b)).status).toBe(409);expect(mock).toHaveBeenCalledTimes(1);
   mock.mockResolvedValueOnce(new Response('',{status:429}));
   expect((await call(token,{...b,requestId:randomUUID()})).status).toBe(429);expect(mock).toHaveBeenCalledTimes(2);
+  const exhausted=await call(token,{...b,requestId:randomUUID()});expect(exhausted.status).toBe(429);expect(exhausted.body.code).toBe('visual_context_pilot_budget');expect(mock).toHaveBeenCalledTimes(2);
  });
  it('context rejects no consent, unknown/unsafe controls, private fields, disabled flag and wrong session before provider',async()=>{
-  const {token}=await started(),other=await register(),id='a'.repeat(32);
+  const {token,id:sessionId}=await started(),other=await register(),id='a'.repeat(32);
   const b={requestId:randomUUID(),application:'word',question:'Comment ouvrir le menu ?',controls:[{id,role:'menu',label:'Fichier'}],reviewed:true,consent:true,provider:'deepseek'};
   const call=(token:string,body:unknown)=>request(app).post('/api/app/visual/context').set(auth(token)).send(body as object);
   expect((await call(token,b)).status).toBe(503);
   process.env.VISUAL_CONTEXT_AI_ENABLED='true';
   expect((await request(app).post('/api/app/visual/context').send(b)).status).toBe(401);
+  expect((await call(token,b)).status).toBe(403);
+  await pilotFor(sessionId,3,3);
+  expect((await call(other,b)).status).toBe(403);
+  expect((await request(app).get('/api/app/visual/context/status').set(auth(other))).body.available).toBe(false);
+  const outsider=await pool.query('SELECT id FROM app_installs WHERE id<>$1',[process.env.VISUAL_CONTEXT_PILOT_INSTALL_IDS]);
+  process.env.VISUAL_CONTEXT_PILOT_INSTALL_IDS+=','+outsider.rows[0].id;
   expect((await call(other,b)).status).toBe(409);
+  expect((await request(app).get('/api/app/visual/context/status').set(auth(other))).body.available).toBe(false);
   for(const invalid of [{...b,reviewed:false},{...b,consent:false},{...b,title:'Private'},{...b,image:'aaaa'},{...b,controls:[{...b.controls[0],value:'private'}]},{...b,controls:[{...b.controls[0],label:'Envoyer'}]},{...b,controls:[{...b.controls[0],label:'mot de passe'}]},{...b,controls:[b.controls[0],b.controls[0]]},{...b,question:'mot de passe'}]){
    expect((await call(token,invalid)).status).toBe(400);
   }
