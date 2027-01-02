@@ -1,0 +1,73 @@
+name: Excel recipe isolated Docker + exact source
+on:
+  pull_request:
+    paths:
+      - 'apps/api/**'
+      - 'Dockerfile.excel-recette'
+      - 'compose.excel-recette.yml'
+      - 'scripts/excel-recette-smoke.mjs'
+      - '.github/workflows/excel-recette-ci.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Exact tracked source archive
+        run: |
+          git archive --format=tar.gz HEAD > excel-recette-source.tar.gz
+          sha256sum excel-recette-source.tar.gz > excel-recette-source.tar.gz.sha256
+          git rev-parse HEAD > excel-recette-source.commit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: excel-recette-source
+          path: |
+            excel-recette-source.tar.gz
+            excel-recette-source.tar.gz.sha256
+            excel-recette-source.commit
+          if-no-files-found: error
+      - name: Isolated fixture configuration mock only
+        run: |
+          umask 077
+          dbpass="$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          printf 'POSTGRES_PASSWORD=%s\n' "$dbpass" > "$RUNNER_TEMP/excel-db.env"
+          printf 'DATABASE_URL=postgres://excel_recette:%s@excel-db:5432/techassist_excel_recette\nJWT_SECRET=%s\nEXCEL_RECETTE_PROVIDER=mock\nVISUAL_AI_ENABLED=false\nVISUAL_CONTEXT_AI_ENABLED=true\nVISUAL_CONTEXT_PILOT_ENABLED=true\nVISUAL_EXCEL_FILTER_PILOT_ENABLED=true\nVISUAL_CONTEXT_PILOT_INSTALL_IDS=00000000-0000-4000-8000-000000018798\nVISUAL_CONTEXT_PILOT_SESSION_MAX=2\nVISUAL_CONTEXT_PILOT_DAILY_MAX=2\nVISUAL_CONTEXT_DEEPSEEK_API_KEY=mock-deepseek\nVISUAL_DEEPSEEK_MODEL=deepseek-flash\n' "$dbpass" "$jwt" > "$RUNNER_TEMP/excel-api.env"
+          echo "EXCEL_RECETTE_DB_ENV=$RUNNER_TEMP/excel-db.env" >> "$GITHUB_ENV"
+          echo "EXCEL_RECETTE_API_ENV=$RUNNER_TEMP/excel-api.env" >> "$GITHUB_ENV"
+      - name: Build, migrate, seed
+        run: |
+          docker compose -f compose.excel-recette.yml up -d --build --wait
+          umask 077
+          docker compose -f compose.excel-recette.yml exec -T excel-api node apps/api/dist/excelRecetteSeed.js > "$RUNNER_TEMP/excel.token"
+      - name: Real HTTP, two synthetic attempts, shared budget and forbidden routes
+        run: |
+          curl -fsS http://127.0.0.1:18798/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18798/api/app/register)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18798/api/app/visual/analyze)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18798/api/app/visual/context)" = 404
+          node scripts/excel-recette-smoke.mjs --no-auth "$RUNNER_TEMP/excel.token"
+          node scripts/excel-recette-smoke.mjs --invalid "$RUNNER_TEMP/excel.token"
+          node scripts/excel-recette-smoke.mjs --mock "$RUNNER_TEMP/excel.token"
+          node scripts/excel-recette-smoke.mjs --mock "$RUNNER_TEMP/excel.token"
+          node scripts/excel-recette-smoke.mjs --budget "$RUNNER_TEMP/excel.token"
+          docker compose -f compose.excel-recette.yml restart excel-api
+          docker compose -f compose.excel-recette.yml up -d --wait
+          node scripts/excel-recette-smoke.mjs --budget "$RUNNER_TEMP/excel.token"
+      - name: Mode off without resetting persistent audit
+        run: |
+          sed -i 's/EXCEL_RECETTE_PROVIDER=mock/EXCEL_RECETTE_PROVIDER=off/;s/VISUAL_CONTEXT_AI_ENABLED=true/VISUAL_CONTEXT_AI_ENABLED=false/;s/VISUAL_CONTEXT_PILOT_ENABLED=true/VISUAL_CONTEXT_PILOT_ENABLED=false/;s/VISUAL_EXCEL_FILTER_PILOT_ENABLED=true/VISUAL_EXCEL_FILTER_PILOT_ENABLED=false/;/^VISUAL_CONTEXT_DEEPSEEK_API_KEY=/d' "$RUNNER_TEMP/excel-api.env"
+          docker compose -f compose.excel-recette.yml up -d --force-recreate --wait excel-api
+          curl -fsS http://127.0.0.1:18798/health | grep '"mode":"off"'
+          curl -fsS http://127.0.0.1:18798/health | grep '"remaining":0'
+          node scripts/excel-recette-smoke.mjs --off "$RUNNER_TEMP/excel.token"
+      - name: Stop only isolated recipe
+        if: always()
+        run: |
+          docker compose -f compose.excel-recette.yml logs --tail=80 excel-api || true
+          docker compose -f compose.excel-recette.yml down -v || true
+          rm -f "$RUNNER_TEMP/excel-db.env" "$RUNNER_TEMP/excel-api.env" "$RUNNER_TEMP/excel.token"

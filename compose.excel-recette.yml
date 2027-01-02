@@ -1,0 +1,48 @@
+name: techassist-excel-recette
+services:
+  excel-db:
+    image: postgres:16
+    env_file:
+      - ${EXCEL_RECETTE_DB_ENV:?root-only DB env file required}
+    environment:
+      POSTGRES_USER: excel_recette
+      POSTGRES_DB: techassist_excel_recette
+    volumes:
+      - excel-recipe-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U excel_recette -d techassist_excel_recette"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    networks: [dbnet]
+    mem_limit: 768m
+    cpus: 1
+  excel-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.excel-recette
+    env_file:
+      - ${EXCEL_RECETTE_API_ENV:?root-only API env file required}
+    environment:
+      NODE_ENV: production
+      EXCEL_RECETTE_MODE: "1"
+    depends_on:
+      excel-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18798:4000"
+    networks: [dbnet, egress]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    mem_limit: 768m
+    cpus: 1
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  excel-recipe-data:
+networks:
+  dbnet:
+    internal: true
+  egress:
