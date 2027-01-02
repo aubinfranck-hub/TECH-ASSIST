@@ -20,11 +20,11 @@ export function checkWorkflow(){
  const workflow=readFileSync(new URL('../.github/workflows/build-agent-windows.yml',import.meta.url),'utf8');
  assert.equal(workflow.split('if: '+guard).length-1,2,'guard on publish job and release step');
  assert.match(workflow,/type: boolean\s+required: true\s+default: false/);
- const build=workflow.slice(workflow.indexOf('  build:'),workflow.indexOf('  publish:'));
+ const build=workflow.slice(workflow.indexOf('  build:'),workflow.indexOf('\n  publish:\n'));
  assert.ok(build.includes('actions/upload-artifact@v4'));
  assert.ok(!build.includes('action-gh-release'));
  assert.ok(!build.includes('contents: write'));
- const release=workflow.slice(workflow.indexOf('  publish:'));
+ const release=workflow.slice(workflow.indexOf('\n  publish:\n'));
  assert.ok(release.includes('needs: build')&&release.includes('cancel-in-progress: false'));
  assert.ok(release.includes('gh release download agent-latest'));
  assert.ok(release.includes('node scripts/verify-release-policy.mjs --compare'));
