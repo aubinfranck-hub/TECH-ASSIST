@@ -77,6 +77,10 @@ jobs:
           foreach ($s in @('microphone','audio','disk')) { if (-not (Select-String -Path visual-gui-out.txt -Pattern "VISUAL_SCENARIO_OK $s" -Quiet)) { throw "Recette GUI du scénario $s non confirmée" } }
           if (-not (Select-String -Path visual-out.txt -Pattern 'VISUAL_BRIDGE_MOCK_OK' -Quiet) -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_BRIDGE_MOCK_OK' -Quiet)) { throw 'Pont visuel mock non confirmé' }
           if (-not (Test-Path techassist-visual-contextuel.png)) { throw 'Capture du guidage contextuel simulé absente' }
+          $syn = Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-recette','--visual-smoke','--visual-mock-screen','--visual-synthetic-mock','deepseek' -Wait -PassThru -RedirectStandardOutput synthetic-out.txt -RedirectStandardError synthetic-err.txt
+          Get-Content synthetic-out.txt, synthetic-err.txt -ErrorAction SilentlyContinue
+          if ($syn.ExitCode -ne 0 -or -not (Select-String -Path synthetic-out.txt -Pattern 'VISUAL_SYNTHETIC_MOCK_OK' -Quiet) -or -not (Test-Path techassist-visual-synthetic-deepseek.png)) { throw 'Preuve EXE synthétique mock non confirmée' }
+          if (-not (Select-String -Path synthetic-out.txt -Pattern 'VISUAL_UTF8_PROVIDER_CONTRAST_OK' -Quiet) -or -not (Select-String -Path synthetic-out.txt -Pattern 'VISUAL_PROVIDER=deepseek MODEL=mock' -Quiet)) { throw 'UTF8, fournisseur technique ou contraste non confirmé' }
           Set-Content -Path 'Ouvrir-Recette-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-recette','if errorlevel 1 pause'
           Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-assistance','if errorlevel 1 pause'
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
@@ -93,7 +97,7 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: agent-guidage-visuel-contextuel
+          name: agent-guidage-visuel-synthetique
           path: |
             tech-assist-agent.exe
             tech-assist-agent-console.exe
@@ -104,6 +108,7 @@ jobs:
             techassist-visual-audio.png
             techassist-visual-disk.png
             techassist-visual-contextuel.png
+            techassist-visual-synthetic-deepseek.png
           if-no-files-found: error
       - name: Publier
         if: github.event_name != 'pull_request'
