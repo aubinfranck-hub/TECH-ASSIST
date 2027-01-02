@@ -67,7 +67,10 @@ jobs:
           Get-Content visual-out.txt, visual-err.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0 -or -not (Select-String -Path visual-out.txt -Pattern 'VISUAL_MICROPHONE_SMOKE_OK' -Quiet)) { throw "Recette visuelle non validée" }
           if (-not (Test-Path techassist-visual-smoke.png)) { throw 'Capture du formulaire absente' }
-          Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','start "" "%~dp0tech-assist-agent.exe" --visual-microphone'
+          $g = Start-Process -FilePath .\tech-assist-agent.exe -ArgumentList '--visual-microphone','--visual-smoke' -Wait -PassThru -RedirectStandardOutput visual-gui-out.txt -RedirectStandardError visual-gui-err.txt
+          Get-Content visual-gui-out.txt, visual-gui-err.txt -ErrorAction SilentlyContinue
+          if ($g.ExitCode -ne 0 -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_MICROPHONE_SMOKE_OK' -Quiet)) { throw "Recette visuelle GUI non validée" }
+          Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-microphone','if errorlevel 1 pause'
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
       - name: Manifeste de mise à jour
         shell: bash
