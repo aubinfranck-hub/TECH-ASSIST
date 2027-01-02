@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ModeDemo } from '../components/ModeDemo.js';
+import { SoftwareIllustration } from '../components/AssistanceIllustration.js';
 
 const RELEASES = 'https://github.com/aubinfranck-hub/TECH-ASSIST/releases/download';
 export const WINDOWS_URL = `${RELEASES}/agent-latest/tech-assist-agent.exe`;
@@ -190,7 +191,7 @@ export function HomePage() {
       <section id="applications" className="scroll-mt-24 border-y border-slate-200 bg-white">
         <div className="ta-container py-14 sm:py-20">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end"><div><p className="ta-eyebrow">AIDE AUX APPLICATIONS • DISPONIBLE SUR WINDOWS</p><h2 className="mt-3 text-3xl font-extrabold text-slate-950 sm:text-4xl">Une question sur votre logiciel ?</h2><p className="mt-3 max-w-3xl text-sm leading-7 text-slate-600 sm:text-base">Neuf guides locaux et des exemples adaptés au logiciel choisi. Pour une question différente, préparez un message texte ou choisissez un aperçu écran local avec accord.</p></div><a href="#comment" className="ta-button-secondary shrink-0 gap-2">Voir le parcours <Icon name="arrow" className="h-4 w-4"/></a></div>
-          <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{APPS.map(([mark, name, desc, color]) => <article key={name} className="flex min-w-0 items-center gap-4 rounded-2xl border border-slate-200 bg-[#fafbfc] p-4 transition hover:border-red-200 hover:bg-white"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-lg font-extrabold text-white" style={{backgroundColor: color}} aria-hidden="true">{mark}</span><div className="min-w-0"><h3 className="font-extrabold text-slate-950">{name}</h3><p className="mt-1 break-words text-xs leading-5 text-slate-600">{desc}</p></div></article>)}</div>
+          <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{APPS.map(([, name, desc]) => <article key={name} className="flex min-w-0 items-center gap-4 rounded-2xl border border-slate-200 bg-[#fafbfc] p-4 transition hover:border-red-200 hover:bg-white"><SoftwareIllustration name={name}/><div className="min-w-0"><h3 className="font-extrabold text-slate-950">{name}</h3><p className="mt-1 break-words text-xs leading-5 text-slate-600">{desc}</p></div></article>)}</div>
           <p className="mt-4 text-xs leading-5 text-slate-500">Exemples de formation, pas de promesse de prise en charge exhaustive. Les menus et possibilités varient selon version, installation et droits.</p>
         </div>
       </section>
