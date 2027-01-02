@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { DEFAULT_API_BASE, FileAccountStore } from './appAccount.js';
 
-type BridgeOptions = { token?:()=>string|undefined; fetchImpl?:typeof fetch };
+type BridgeOptions = { token?:()=>string|undefined; fetchImpl?:typeof fetch; recetteContext?:boolean };
 const message:Record<string,string>={
  visual_active_session_required:"Ouvrez une assistance Windows TechAssist active (une seule), puis revenez ici.",
  visual_not_configured:"Aucun moteur autorisé n'est configuré sur le serveur. Le mode local reste disponible.",
@@ -24,6 +24,7 @@ export async function startVisualBridge(options:BridgeOptions={}){
   const send=(status:number,data:unknown)=>{if(!res.destroyed&&!res.headersSent){const bytes=Buffer.from(JSON.stringify(data),'utf8');res.writeHead(status,{'Content-Type':'application/json; charset=UTF-8','Content-Length':bytes.length,'Cache-Control':'no-store'});res.end(bytes);}};
   const candidate=Buffer.from(String(req.headers['x-visual-local']||''));
   if(req.method!=='POST'||!['/analyze','/context'].includes(req.url||'')||req.headers.host!=='127.0.0.1:'+port||req.headers.origin||candidate.length!==auth.length||!timingSafeEqual(auth,candidate))return send(403,{error:'Accès local refusé.'});
+  if(options.recetteContext&&req.url!=='/context')return send(403,{error:'Recette contextuelle uniquement.'});
   if(closed||busy)return send(409,{error:'Une analyse est déjà en cours.'});
   const isContext=req.url==='/context';
   busy=true;
@@ -45,10 +46,10 @@ export async function startVisualBridge(options:BridgeOptions={}){
      ||data.providers.some((p:unknown)=>p!=='gemini'&&p!=='deepseek')||new Set(data.providers).size!==data.providers.length
      ||typeof data.image!=='string'||data.image.length>400_000||typeof data.question!=='string'||data.question.length>200
      ||typeof data.requestId!=='string'||data.mimeType!=='image/jpeg')return send(400,{error:'Capture, consentement ou demande invalide.'});
-   const token=options.token?options.token():new FileAccountStore().load().token;
+   const token=options.token?options.token():options.recetteContext?undefined:new FileAccountStore().load().token;
    if(!token)return send(401,{error:'Compte TechAssist absent. Ouvrez d’abord une assistance normale. Mode local disponible.'});
    // URL fixe TechAssist officielle de ce client, aucune URL saisie ni clé fournisseur.
-   const response=await (options.fetchImpl||fetch)(DEFAULT_API_BASE+(isContext?'/api/app/visual/context':'/api/app/visual/analyze'),{
+   const response=await (options.fetchImpl||fetch)((options.recetteContext?'http://127.0.0.1:18797':DEFAULT_API_BASE)+(isContext?'/api/app/visual/context':'/api/app/visual/analyze'),{
      method:'POST',redirect:'error',headers:{'Content-Type':'application/json; charset=UTF-8',Authorization:'Bearer '+token},
      body:JSON.stringify(isContext?{requestId:data.requestId,question:data.question,application:data.application,controls:data.controls,previous:data.previous,consent:true,reviewed:true,provider:'deepseek'}:{requestId:data.requestId,question:data.question,image:data.image,mimeType:data.mimeType,providers:data.providers,consent:true,reviewed:true}),
      signal:AbortSignal.any([pending.signal,cancel.signal,AbortSignal.timeout(28_000)]),
