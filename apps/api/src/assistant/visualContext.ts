@@ -40,7 +40,7 @@ export function contextInput(value:unknown):ContextInput|null{
  return {requestId:v.requestId,application:v.application,question:v.question,controls,...(previous?{previous}:{}),reviewed:true,consent:true,provider:'deepseek'};
 }
 export function contextConfig(env:NodeJS.ProcessEnv=process.env){
- if(env.VISUAL_AI_ENABLED!=='true'||env.VISUAL_CONTEXT_AI_ENABLED!=='true')return null;
+ if(env.VISUAL_CONTEXT_AI_ENABLED!=='true'||env.VISUAL_CONTEXT_PILOT_ENABLED!=='true')return null;
  const key=env.DEEPSEEK_API_KEY,model=env.VISUAL_DEEPSEEK_MODEL||'deepseek-flash';
  return key&&modelName.test(model)?{key,model}:null;
 }
