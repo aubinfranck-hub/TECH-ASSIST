@@ -1,8 +1,10 @@
-name: TechAssist - recette régression Son
+name: TechAssist - régression monorepo
 on:
   pull_request:
     paths:
-      - 'apps/agent/**'
+      - 'apps/**'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/sound-regression-ci.yml'
 permissions:
   contents: read
