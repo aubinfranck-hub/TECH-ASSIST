@@ -108,6 +108,12 @@ jobs:
             techassist-visual-contextuel.png
             techassist-visual-compact.png
           if-no-files-found: error
+      - name: Captures natives légères (CI uniquement)
+        uses: actions/upload-artifact@v4
+        with:
+          name: techassist-design-captures
+          path: techassist-visual-*.png
+          if-no-files-found: error
   publish:
     # Défense en profondeur : ni PR, ni push main, ni dispatch sur une autre branche.
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true
