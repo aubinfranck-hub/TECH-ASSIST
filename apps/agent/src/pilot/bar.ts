@@ -40,7 +40,9 @@ function New-Button($label, $fill, $border) {
 $form = [Windows.Forms.Form]::new()
 $form.Text = 'Tech Assist — NTIC STRATEGY'
 $form.TopMost = $true
-$form.FormBorderStyle = 'SizableToolWindow'
+$form.FormBorderStyle = 'Sizable'
+$form.ShowInTaskbar = $true
+$form.MaximizeBox = $false
 $form.StartPosition = 'Manual'
 $form.BackColor = $canvas
 $form.ForeColor = $ink
@@ -196,16 +198,35 @@ $form.Add_KeyDown({ param($sender,$eventArgs)
   }
 })
 
-# Console.In synchronise ses lectures. Un StreamReader distinct laisse la fenêtre répondre entre deux messages.
-$reader = [IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.Encoding]::UTF8)
-$script:pending = $reader.ReadLineAsync()
+# Le thread WinForms ne doit jamais attendre une ligne de l'agent.
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Concurrent;
+using System.Threading;
+public static class TechAssistInput {
+    public static readonly ConcurrentQueue<string> Lines = new ConcurrentQueue<string>();
+    public static volatile bool Ended;
+    public static void Start() {
+        var thread = new Thread(() => {
+            try {
+                string line;
+                while ((line = Console.In.ReadLine()) != null) Lines.Enqueue(line);
+            } catch (System.IO.IOException) {
+                // The agent closed its pipe.
+            } finally {
+                Ended = true;
+            }
+        });
+        thread.IsBackground = true;
+        thread.Start();
+    }
+}
+'@
 $timer = [Windows.Forms.Timer]::new()
 $timer.Interval = 60
 $timer.Add_Tick({
-  while ($script:pending.IsCompleted) {
-    $line = $script:pending.GetAwaiter().GetResult()
-    if ($null -eq $line) { $form.Close(); return }
-    $script:pending = $reader.ReadLineAsync()
+  [string]$line = ''
+  while ([TechAssistInput]::Lines.TryDequeue([ref]$line)) {
     $message = $line | ConvertFrom-Json
     switch ($message.type) {
       'info' { Add-Message (Dec $message.data) }
@@ -218,9 +239,11 @@ $timer.Add_Tick({
       'choose' { Add-Message (Dec $message.data); Show-Choices $message.options }
     }
   }
+  if ([TechAssistInput]::Ended -and [TechAssistInput]::Lines.IsEmpty) { $form.Close() }
 })
 Set-State 'ask'
 $form.Add_Shown({ [void]$box.Focus() })
+[TechAssistInput]::Start()
 $timer.Start()
 [Windows.Forms.Application]::Run($form)
 $timer.Dispose()
@@ -235,7 +258,7 @@ export interface BarProcess {
 }
 
 export function launchBar(): BarProcess {
-  const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-EncodedCommand', Buffer.from(BAR_SCRIPT, 'utf16le').toString('base64')], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-EncodedCommand', Buffer.from(BAR_SCRIPT, 'utf16le').toString('base64')], { windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'] });
   let buffer = '';
   let line: (l: string) => void = () => undefined;
   let exit: () => void = () => undefined;
