@@ -72,6 +72,10 @@ async function main() {
     process.exit(2);
   }
 
+  if(flag('visual-excel-product')){
+    const q=arg('excel-filter-request');if(!q||q.length>200||q.startsWith('-')){process.exitCode=2;return;}
+    process.exitCode=await runVisualMicrophone(false,false,false,false,q,true);return;
+  }
   // Explicit local Excel action: never opens a file or processes a model command; native confirmation required.
   if(flag('visual-excel-filter-local')){
     const q=arg('excel-filter-request');
@@ -143,14 +147,15 @@ async function main() {
   const chat = await ChatUi.start();
   // Explicit local button, fixed executable and arguments. No arbitrary browser command.
   let visualChild: ReturnType<typeof spawn> | undefined;
-  chat.onVisual = () => {
-    if (visualChild && visualChild.exitCode === null && !visualChild.killed) return true;
+  chat.onVisual = (question) => {
+    if (visualChild && visualChild.exitCode === null && !visualChild.killed) return false;
     try {
       const isNode = /(^|[\\/])node(\.exe)?$/i.test(process.execPath);
-      const args = isNode ? [process.argv[1]!, '--visual-assistance'] : ['--visual-assistance'];
+      const entry=question?['--visual-excel-product','--excel-filter-request',question]:['--visual-assistance'];
+      const args = isNode ? [process.argv[1]!, ...entry] : entry;
       visualChild = spawn(process.execPath, args, { detached: true, windowsHide: false, stdio: 'ignore' });
       visualChild.once('error', () => { visualChild = undefined; chat.info('Impossible de lancer le guidage visuel.'); });
-      visualChild.once('close', () => { visualChild = undefined; });
+      visualChild.once('close', (code) => { visualChild = undefined; if(question)chat.info(code===0?'Filtrage réel vérifié dans Excel. Consultez le résultat affiché dans la fenêtre Excel.':'Filtrage non confirmé, annulé ou indisponible. Aucun enregistrement automatique.'); });
       visualChild.unref();
       return true;
     } catch { return false; }
