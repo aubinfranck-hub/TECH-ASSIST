@@ -5,9 +5,9 @@ name: Agent Windows (.exe)
 on:
   push:
     branches: [main]
-    paths: ['apps/agent/**', '.github/workflows/build-agent-windows.yml']
+    paths: ['apps/agent/**', '.github/workflows/build-agent-windows.yml', 'scripts/verify-release-policy.mjs']
   pull_request:
-    paths: ['apps/agent/**', '.github/workflows/build-agent-windows.yml']
+    paths: ['apps/agent/**', '.github/workflows/build-agent-windows.yml', 'scripts/verify-release-policy.mjs']
   workflow_dispatch:
     inputs:
       publish:
