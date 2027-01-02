@@ -62,10 +62,16 @@ export function createVisualRouter(fetchImpl:typeof fetch=fetch){
   // Read-only capability check: no context, provider transport, reservation or account identifier is returned.
   router.get('/app/visual/context/status',limiter,requireAppInstall,async(req,res)=>{
     res.set('Cache-Control','no-store');
-    if(req.appInstall!.platform!=='windows'||!contextConfig()||!contextPilotLimits(req.appInstall!.id))return res.json({available:false,code:'visual_context_pilot_unavailable'});
+    const limits=contextPilotLimits(req.appInstall!.id);
+    if(req.appInstall!.platform!=='windows'||!contextConfig()||!limits)return res.json({available:false,code:'visual_context_pilot_unavailable'});
     try{
       const owned=await pool.query("SELECT s.id FROM sessions s JOIN orders o ON o.id=s.order_id WHERE o.app_install_id=$1 AND s.kind='assistance' AND s.platform='windows' AND s.status IN ('created','waiting_technician','active') AND (s.ends_at IS NULL OR s.ends_at>now()) LIMIT 2",[req.appInstall!.id]);
-      return res.json(owned.rows.length===1?{available:true}:{available:false,code:'visual_active_session_required'});
+      if(owned.rows.length!==1)return res.json({available:false,code:'visual_active_session_required'});
+      const counts=await pool.query("SELECT coalesce(sum((details->>'attempts')::int) FILTER (WHERE session_id=$1 AND details->>'kind'='context'),0)::int AS pilot_session, coalesce(sum((details->>'attempts')::int) FILTER (WHERE created_at>now()-interval '1 day' AND details->>'kind'='context'),0)::int AS pilot_daily, coalesce(sum((details->>'attempts')::int) FILTER (WHERE session_id=$1),0)::int AS session, coalesce(sum((details->>'attempts')::int) FILTER (WHERE actor_id=$2 AND created_at>now()-interval '15 minutes'),0)::int AS recent, coalesce(sum((details->>'attempts')::int) FILTER (WHERE created_at>now()-interval '1 day'),0)::int AS daily FROM audit_logs WHERE action='agent.visual.reserved'",[owned.rows[0].id,req.appInstall!.id]);
+      const n=counts.rows[0];
+      if(n.pilot_session>=limits.sessionMax||n.pilot_daily>=limits.dailyMax)return res.json({available:false,code:'visual_context_pilot_budget'});
+      if(n.session>=10||n.recent>=5||n.daily>=100)return res.json({available:false,code:'visual_budget'});
+      return res.json({available:true});
     }catch{return res.status(503).json({available:false,code:'visual_unavailable'});}
   });
   router.post('/app/visual/context',limiter,requireAppInstall,async(req,res)=>{
