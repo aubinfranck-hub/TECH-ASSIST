@@ -20,7 +20,7 @@ export async function runVisualMicrophone(smoke = false, initialMicrophone = fal
     const state=await health.json();
     if(!health.ok||state.ready!==true||state.recette!==true||state.excel!==true||state.mode!=='deepseek'||state.mock!==false||![1,2].includes(state.remaining))throw Error('Recette DeepSeek non activée ou quota épuisé.');
     const token=(await readFile(join(process.env.APPDATA||homedir(),'TechAssist','excel-recette.token'),'utf8')).trim();
-    if(!/^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$/.test(token)||token.length>2048)throw Error('Jeton recette invalide.');
+    if(!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)||token.length>2048)throw Error('Jeton recette invalide.');
     recipeOptions={token:()=>token,fetchImpl:async(url,init)=>{
       const path=new URL(String(url)).pathname;
       if(path!=='/api/app/visual/context/status'&&path!=='/api/app/visual/excel-filter')throw Error('Route recette interdite.');
@@ -43,7 +43,7 @@ export async function runVisualMicrophone(smoke = false, initialMicrophone = fal
   const file = join(dir, 'microphone.ps1');
   try {
     const env={...process.env};
-    for(const key of ['GEMINI_API_KEY','DEEPSEEK_API_KEY','TECH_ASSIST_TOKEN','JWT_SECRET','SESSION_SECRETS_KEY']) delete env[key];
+    for(const key of ['GEMINI_API_KEY','DEEPSEEK_API_KEY','VISUAL_CONTEXT_DEEPSEEK_API_KEY','TECH_ASSIST_TOKEN','JWT_SECRET','SESSION_SECRETS_KEY']) delete env[key];
     delete env.TECHASSIST_VISUAL_URL; delete env.TECHASSIST_CONTEXT_URL; delete env.TECHASSIST_CONTEXT_STATUS_URL; delete env.TECHASSIST_EXCEL_FILTER_URL; delete env.TECHASSIST_VISUAL_SECRET;
     if(bridge){env.TECHASSIST_VISUAL_URL=bridge.url;env.TECHASSIST_CONTEXT_URL=bridge.contextUrl;env.TECHASSIST_CONTEXT_STATUS_URL=bridge.contextStatusUrl;env.TECHASSIST_EXCEL_FILTER_URL=bridge.excelFilterUrl;env.TECHASSIST_VISUAL_SECRET=bridge.secret;}
     await writeFile(file, '\ufeff' + VISUAL_MICROPHONE_SCRIPT, { encoding: 'utf8', flag: 'wx' });
