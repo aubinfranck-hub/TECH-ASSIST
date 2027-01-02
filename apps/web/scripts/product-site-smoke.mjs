@@ -32,10 +32,33 @@ try {
     });
     const errors=[];page.on('pageerror', e=>errors.push(e.message));
     await page.goto(base,{waitUntil:'networkidle'});
-    await page.getByRole('heading',{name:'Votre assistance informatique, à chaque étape.'}).waitFor();
+    await page.getByRole('heading',{name:'Assistance informatique automatisée ou personnalisée.'}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'No page overflow');
     assert.equal(await page.getByRole('link',{name:'Télécharger Windows',exact:true}).getAttribute('href'),'https://github.com/aubinfranck-hub/TECH-ASSIST/releases/download/agent-latest/tech-assist-agent.exe');
     assert.equal(await page.getByRole('link',{name:'Télécharger pour Android',exact:true}).getAttribute('href'),'https://github.com/aubinfranck-hub/TECH-ASSIST/releases/download/android-latest/tech-assist-android.apk');
+    const modes=page.locator('[aria-label="Choisir un mode d’assistance"]');
+    for(const name of ['Assistance automatisée','Assistance personnalisée']){
+      const title=modes.getByRole('heading',{name,exact:true});
+      assert.equal(await title.isVisible(),true);
+      const box=await title.boundingBox();
+      assert.ok(box&&box.y>=0&&box.y+box.height<=viewport.height,'Both mode titles must be visible at the top');
+    }
+    const auto=modes.getByRole('link',{name:'Découvrir l’assistance automatisée'});
+    await auto.click();assert.equal(new URL(page.url()).hash,'#automatisee');
+    await page.locator('#automatisee').getByRole('heading',{name:'Assistance automatisée',exact:true}).waitFor();
+    assert.equal(await page.locator('#automatisee').getByRole('link',{name:'Télécharger Windows'}).getAttribute('href'),'https://github.com/aubinfranck-hub/TECH-ASSIST/releases/download/agent-latest/tech-assist-agent.exe');
+    const perso=modes.getByRole('link',{name:'Découvrir l’assistance personnalisée'});
+    await perso.click();assert.equal(new URL(page.url()).hash,'#personnalisee');
+    const personal=page.locator('#personnalisee');
+    assert.equal(await personal.getByRole('link',{name:'Démarrer une demande dans l’application'}).getAttribute('href'),'#telecharger');
+    await personal.getByRole('link',{name:'J’ai déjà un numéro d’aide'}).click();
+    await page.getByRole('heading',{name:'Rejoindre ma session'}).waitFor();
+    assert.equal(new URL(page.url()).pathname,'/session');
+    await page.goto(base,{waitUntil:'networkidle'});
+    const modeLabel=viewport.width===390?'mobile':'desktop';
+    await page.locator('#modes').scrollIntoViewIfNeeded();
+    await page.screenshot({path:'site-captures/techassist-modes-'+modeLabel+'.png',animations:'disabled'});
+    console.log('ASSISTANCE_MODES_OK',modeLabel,'two modes and actual client routes');
     await page.getByRole('button',{name:'Diagnostic',exact:true}).click();
     await page.getByText('Contrôler le microphone',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Guidage écran',exact:true}).click();
