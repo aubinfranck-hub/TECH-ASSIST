@@ -274,6 +274,8 @@ export class ChatUi implements ConversationUi {
     this.push({ type: 'results', view });
   }
 
+  hasConnectedWindow():boolean { return this.streams.size>0; }
+
   wasHandedOff(): boolean {
     return this.handoff;
   }
@@ -886,7 +888,7 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
 <header class="top">
 <div class="brand">
 <svg class="brand-mark" viewBox="0 0 120 120" aria-hidden="true"><rect x="4" y="4" width="112" height="112" rx="28" fill="#dc2626"/><text x="60" y="79" text-anchor="middle" fill="#fff" font-family="Arial,Helvetica,sans-serif" font-size="58" font-weight="900" letter-spacing="-5">TA</text></svg>
-<div><div class="wordmark">Tech<b>Assist</b></div><div class="tag">Un produit NTIC STRATEGY • Assistance informatique</div></div>
+<div><div class="wordmark">Tech<b>Assist</b></div><div class="tag">Un produit NTIC STRATEGY • Assistance informatique</div><div id="version-top" class="tag" aria-live="polite">Démarrage…</div></div>
 </div>
 <div class="grow"></div>
 <div class="helpcode" id="helpcode" hidden><span>Votre numéro d'aide</span><strong id="helpcodeval"></strong></div>
@@ -1348,7 +1350,7 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
     else if (ev.type === 'choose') { hideTyping(); current = ev.id; showChoose(ev); }
     else if (ev.type === 'step') setStep(ev.n);
     else if (ev.type === 'code') { document.getElementById('helpcodeval').textContent = ev.code.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3'); document.getElementById('helpcode').hidden = false; }
-    else if (ev.type === 'version') document.getElementById('ver').textContent = ev.text;
+    else if (ev.type === 'version') {document.getElementById('ver').textContent = ev.text;document.getElementById('version-top').textContent=ev.text;}
     else if (ev.type === 'tasks') setTasks(ev);
     else if (ev.type === 'results') showResults(ev.view);
     else if (ev.type === 'resolved') { if (current === ev.id) { clearControls(); current = null; showTyping(); } }
