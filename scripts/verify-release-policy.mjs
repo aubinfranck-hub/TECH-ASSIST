@@ -17,10 +17,11 @@ export function assertMonotone(a,b){
 const guard="github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true";
 export const mayPublish=(event,ref,publish)=>event==='workflow_dispatch'&&ref==='refs/heads/main'&&publish===true;
 export function checkWorkflow(){
- const workflow=readFileSync(new URL('../.github/workflows/build-agent-windows.yml',import.meta.url),'utf8');
+ const workflow=readFileSync(new URL('../.github/workflows/build-agent-windows.yml',import.meta.url),'utf8').replace(/\r\n/g,'\n');
  assert.equal(workflow.split('if: '+guard).length-1,2,'guard on publish job and release step');
  assert.match(workflow,/type: boolean\s+required: true\s+default: false/);
- const build=workflow.slice(workflow.indexOf('  build:'),workflow.indexOf('\n  publish:\n'));
+ const boundary=workflow.indexOf('\n  publish:\n');assert.ok(boundary>workflow.indexOf('  build:'),'publish job boundary');
+ const build=workflow.slice(workflow.indexOf('  build:'),boundary);
  assert.ok(build.includes('actions/upload-artifact@v4'));
  assert.ok(!build.includes('action-gh-release'));
  assert.ok(!build.includes('contents: write'));
