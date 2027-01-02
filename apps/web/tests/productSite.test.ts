@@ -5,6 +5,15 @@ import { describe, expect, it } from 'vitest';
 import { HomePage, WINDOWS_URL, ANDROID_URL } from '../src/pages/HomePage.js';
 const html = renderToStaticMarkup(createElement(StaticRouter, { location: '/' }, createElement(HomePage)));
 describe('public TechAssist product information', () => {
+  it('presents two primary assistance modes with distinct real routes', () => {
+    expect(html).toContain('Assistance automatisée');
+    expect(html).toContain('Assistance personnalisée');
+    expect(html).toContain('href="#automatisee"');
+    expect(html).toContain('href="#personnalisee"');
+    expect(html).toContain('Usages transversaux'.toUpperCase());
+    expect(html).toContain('J’ai déjà un numéro d’aide');
+    expect(html).toContain('href="/session"');
+  });
   it('keeps official existing download URLs and technician route', () => {
     expect(html).toContain(WINDOWS_URL);
     expect(html).toContain(ANDROID_URL);
