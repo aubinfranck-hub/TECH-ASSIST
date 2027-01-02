@@ -62,7 +62,7 @@ function openBrowser(url: string, connected?:()=>boolean) {
     browser.once('error',()=>{if(connected&&!connected())notifyFatal(new Error('Le navigateur ne démarre pas. Ouvrez TechAssist depuis votre session Windows.'));});
     browser.unref();
   };
-  const plan=appWindowPlan(url);
+  const plan=flag('browser-tab')?null:appWindowPlan(url);
   if(!plan)return fallback();
   windowPlan=plan;
   const child=spawn(plan.command,plan.args,{detached:true,stdio:'ignore',windowsHide:false});
