@@ -72,7 +72,7 @@ ordersRouter.get('/pending-payment', requireAuth('technician', 'admin'), async (
     `SELECT o.id, o.client_phone, o.client_name, o.status, o.amount_fcfa, o.created_at,
             p.name AS plan_name
      FROM orders o JOIN pricing_plans p ON p.id = o.plan_id
-     WHERE o.status = 'pending_payment'
+     WHERE o.status = 'pending_payment' AND o.jeko_state IS NULL
        -- Les sessions des partenaires se règlent par Jèko ou par un administrateur, jamais par la file du personnel.
        AND COALESCE((p.metadata->>'viewerSession')::boolean, FALSE) = FALSE
      ORDER BY o.created_at ASC LIMIT 100`,
@@ -107,7 +107,7 @@ ordersRouter.post(
       if (plan.rows[0]?.metadata?.viewerSession) return res.status(403).json({ error: 'Cette commande est confirmée par un administrateur.' });
     }
     const result = await markOrderPaid(req.params.id, { technicianId: req.auth!.sub });
-    if (!result.ok) return res.status(409).json({ error: 'Commande déjà traitée ou introuvable' });
+    if (!result.ok) return res.status(409).json({ error: result.reason === 'checkout_pending' ? 'Une demande Jèko est ouverte ; vérifier le paiement auprès du prestataire.' : 'Commande déjà traitée ou introuvable' });
     res.json({ order: result.order, subscription: result.subscription });
   },
 );

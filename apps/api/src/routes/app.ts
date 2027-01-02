@@ -22,8 +22,9 @@ import {
   imageMatchesMime,
 } from '../assistant/officeAssistant.js';
 import { TRAINING_STEPS, TRAINING_TRACK_IDS, findTrack } from '../assistant/trainingCatalog.js';
-import { JEKO_METHODS, JekoError, createJekoPayment, jekoConfigured, type JekoMethod } from '../payments/jeko.js';
-import { paymentLink } from './payments.js';
+import { JEKO_METHODS, jekoConfigured, type JekoMethod } from '../payments/jeko.js';
+import { checkoutJeko, CheckoutError } from '../payments/jekoCheckout.js';
+import { paymentReceipt } from '../payments/receipt.js';
 import { selfHostedRustdesk } from './remote.js';
 import { contextFrom, memoryAnswer, searchLexique, usedFicheIds } from '../assistant/lexique.js';
 import { enrichInBackground } from '../assistant/pannesLearning.js';
@@ -329,54 +330,78 @@ appRouter.post('/app/orders', limiter, requireAppInstall, validateBody(orderSche
     [planId],
   );
   const plan = planResult.rows[0];
-  if (!plan || plan.metadata?.subscription || plan.metadata?.coveredBySubscription || plan.metadata?.freePerPhone || plan.metadata?.viewerSession) {
+  if (!plan || plan.metadata?.subscription || plan.metadata?.coveredBySubscription || plan.metadata?.freePerPhone || plan.metadata?.viewerSession || plan.metadata?.upgradeHuman) {
     return res.status(404).json({ error: 'Forfait inconnu' });
   }
   // Offre « IA seule » : on ne la vend pas tant que l'agent IA est indisponible (le client paierait sans pouvoir l'utiliser).
   if (plan.metadata?.humanIncluded === false && !freeLaunch() && !aiAgentAvailable()) {
     return res.status(503).json({ code: 'ai_unavailable', error: "L'assistance IA n'est pas disponible pour le moment. Réessayez plus tard ou choisissez l'offre avec technicien." });
   }
-  // Une seule commande en attente à la fois : évite l'empilement de demandes de paiement.
-  const pending = await pool.query(
-    `SELECT id FROM orders WHERE app_install_id = $1 AND status = 'pending_payment' AND upgrade_session_id IS NULL AND created_at > now() - interval '2 hours'`,
-    [install.id],
-  );
-  const reuse = pending.rows[0];
+  // Une seule commande de forfait en attente par installation, sauf les abonnements/compléments.
+  // Le verrou de ligne partagé avec checkoutJeko protège le prix dès la réservation.
+  const client = await pool.connect();
   let order;
-  if (reuse) {
-    const upd = await pool.query(
-      `UPDATE orders SET plan_id = $2, amount_fcfa = $3 WHERE id = $1
-       RETURNING id, status, amount_fcfa, plan_id, created_at`,
-      [reuse.id, plan.id, plan.price_fcfa],
+  let checkout: { jeko_state?: string | null; jeko_method?: JekoMethod | null } = {};
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['app-order:' + install.id]);
+    const pending = await client.query(
+      `SELECT o.id, o.status, o.amount_fcfa, o.plan_id, o.created_at, o.jeko_state, o.jeko_method
+       FROM orders o JOIN pricing_plans p ON p.id = o.plan_id
+       WHERE o.app_install_id = $1 AND o.status = 'pending_payment' AND o.upgrade_session_id IS NULL
+       AND COALESCE((p.metadata->>'subscription')::boolean, FALSE) = FALSE
+       AND (o.created_at > now() - interval '2 hours' OR o.jeko_state IS NOT NULL)
+       ORDER BY (o.jeko_state IS NOT NULL) DESC, o.created_at DESC LIMIT 1 FOR UPDATE OF o`, [install.id],
     );
-    order = upd.rows[0];
-  } else {
-    const ins = await pool.query(
-      `INSERT INTO orders (client_phone, client_name, client_email, app_install_id, plan_id, amount_fcfa, platform, mode)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'ia') RETURNING id, status, amount_fcfa, plan_id, created_at`,
-      [install.phone, install.name, install.email, install.id, plan.id, plan.price_fcfa, install.platform],
-    );
-    order = ins.rows[0];
-    await logAudit(pool, { actorType: 'client', actorId: install.email, orderId: order.id, action: 'order.created', details: { planId } });
-  }
+    const reuse = pending.rows[0];
+    if (reuse?.jeko_state && reuse.plan_id !== plan.id) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Un paiement est déjà en préparation. Vérifiez cette commande avant de changer de forfait.' });
+    }
+    if (reuse && reuse.plan_id === plan.id) {
+      // Un même identifiant ne change JAMAIS de prix ni de formule : un ancien écran peut toujours être ouvert.
+      const { jeko_state, jeko_method, ...frozen } = reuse;
+      checkout = { jeko_state, jeko_method };
+      order = frozen;
+    } else {
+      if (reuse) {
+        await client.query(`UPDATE orders SET status = 'cancelled' WHERE id = $1 AND jeko_state IS NULL`, [reuse.id]);
+        await logAudit(client, { actorType: 'client', actorId: install.email, orderId: reuse.id, action: 'order.replaced_before_checkout' });
+      }
+      const ins = await client.query(
+        `INSERT INTO orders (client_phone, client_name, client_email, app_install_id, plan_id, amount_fcfa, platform, mode)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'ia') RETURNING id, status, amount_fcfa, plan_id, created_at`,
+        [install.phone, install.name, install.email, install.id, plan.id, plan.price_fcfa, install.platform],
+      );
+      order = ins.rows[0];
+      await logAudit(client, { actorType: 'client', actorId: install.email, orderId: order.id, action: 'order.created', details: { planId } });
+    }
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw err;
+  } finally { client.release(); }
   res.status(201).json({
     order,
     plan: { id: plan.id, name: plan.name, scope: plan.metadata?.scope ?? 'fix' },
-    payment: paymentBlock(order, Number(plan.price_fcfa), install.email, 'Un technicien confirme la réception, puis votre assistance démarre.'),
+    payment: paymentBlock(order, 'Un technicien confirme la réception, puis votre assistance démarre.', checkout),
   });
 });
 
 /** Informations de paiement d'une commande (lien, méthodes Jèko, consignes manuelles) : même format pour un forfait et pour un complément. */
-function paymentBlock(order: { id: string; amount_fcfa: number }, amountFcfa: number, email: string, afterPayment: string) {
+function paymentBlock(order: { id: string; amount_fcfa: number }, afterPayment: string,
+  checkout: { jeko_state?: string | null; jeko_method?: JekoMethod | null } = {}) {
+  const blocked = checkout.jeko_state && (checkout.jeko_state !== 'pending' || !jekoConfigured());
+  const methods = jekoConfigured() && !blocked ? (checkout.jeko_method ? [checkout.jeko_method] : JEKO_METHODS) : [];
   return {
-    amountFcfa,
+    amountFcfa: Number(order.amount_fcfa),
     reference: String(order.id).slice(0, 8).toUpperCase(),
     // Paiement automatique : le client paie sur le lien, le prestataire confirme, l'assistance démarre seule.
-    url: paymentLink(order, email),
+    url: null, // le lien automatique ne peut provenir que de la demande Jèko liée et enregistrée
     // Jèko : le client choisit sa méthode, puis POST /app/orders/:id/pay donne le lien de paiement.
-    automatic: jekoConfigured() || Boolean(process.env.PAYMENT_WEBHOOK_SECRET && process.env.PAYMENT_LINK_TEMPLATE),
-    methods: jekoConfigured() ? JEKO_METHODS : [],
-    instructions:
+    automatic: methods.length > 0,
+    methods,
+    instructions: blocked ? 'Une demande de paiement existe déjà. Ne payez pas à nouveau. Contactez notre équipe pour vérifier son état.' :
       process.env.PAYMENT_INSTRUCTIONS ?? `Envoyez le montant par Mobile Money au numéro indiqué par notre équipe en précisant la référence. ${afterPayment}`,
   };
 }
@@ -390,38 +415,53 @@ const UPGRADE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 appRouter.post('/app/sessions/:id/upgrade', limiter, requireAppInstall, async (req, res) => {
   const install = req.appInstall!;
   if (!UPGRADE_UUID.test(req.params.id!)) return res.status(404).json({ error: 'Session introuvable' });
-  const owned = await pool.query(
-    `SELECT s.id, s.status, s.human_included FROM sessions s JOIN orders o ON o.id = s.order_id
-     WHERE s.id = $1 AND o.app_install_id = $2`,
-    [req.params.id, install.id],
-  );
-  const session = owned.rows[0];
-  if (!session) return res.status(404).json({ error: 'Session introuvable' });
-  if (!['created', 'waiting_technician', 'active'].includes(session.status)) return res.status(409).json({ error: 'Cette assistance est terminée.' });
-  if (session.human_included) return res.status(409).json({ error: 'Un technicien fait déjà partie de votre assistance.', code: 'already_included' });
-  const offer = await upgradeOffer();
-  if (!offer) return res.status(404).json({ error: 'Ce complément est indisponible pour le moment.' });
-
-  // Une seule demande de complément en attente par assistance : on la retrouve au lieu d'en empiler.
-  const pending = await pool.query(
-    `SELECT id, status, amount_fcfa, created_at FROM orders WHERE upgrade_session_id = $1 AND status = 'pending_payment' ORDER BY created_at DESC LIMIT 1`,
-    [session.id],
-  );
-  let order = pending.rows[0];
-  if (!order) {
-    const ins = await pool.query(
-      `INSERT INTO orders (client_phone, client_name, client_email, app_install_id, plan_id, amount_fcfa, platform, mode, upgrade_session_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'ia', $8) RETURNING id, status, amount_fcfa, created_at`,
-      [install.phone, install.name, install.email, install.id, offer.planId, offer.priceFcfa, install.platform, session.id],
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Même session, même commande de complément : pas de double facturation au double clic.
+    const owned = await client.query(
+      `SELECT s.id, s.status, s.human_included FROM sessions s JOIN orders o ON o.id = s.order_id
+       WHERE s.id = $1 AND o.app_install_id = $2 FOR UPDATE OF s`,
+      [req.params.id, install.id],
     );
-    order = ins.rows[0];
-    await logAudit(pool, { actorType: 'client', actorId: install.email, orderId: order.id, sessionId: session.id, action: 'order.upgrade_requested', details: { planId: offer.planId } });
-  }
-  res.status(201).json({
-    order,
-    plan: { id: offer.planId, name: 'Ajouter un technicien à mon assistance' },
-    payment: paymentBlock(order, offer.priceFcfa, install.email, 'Un technicien confirme la réception, puis il pourra prendre le relais.'),
-  });
+    const session = owned.rows[0];
+    if (!session || !['created', 'waiting_technician', 'active'].includes(session.status) || session.human_included) {
+      await client.query('ROLLBACK');
+      if (!session) return res.status(404).json({ error: 'Session introuvable' });
+      if (session.human_included) return res.status(409).json({ error: 'Un technicien fait déjà partie de votre assistance.', code: 'already_included' });
+      return res.status(409).json({ error: 'Cette assistance est terminée.' });
+    }
+    const offer = await upgradeOffer(client);
+    if (!offer || offer.priceFcfa <= 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Ce complément est indisponible pour le moment.' });
+    }
+    const pending = await client.query(
+      `SELECT id, status, amount_fcfa, created_at, jeko_state, jeko_method
+       FROM orders WHERE upgrade_session_id = $1 AND status = 'pending_payment'
+       ORDER BY created_at DESC LIMIT 1`, [session.id],
+    );
+    let order = pending.rows[0];
+    if (!order) {
+      const ins = await client.query(
+        `INSERT INTO orders (client_phone, client_name, client_email, app_install_id, plan_id, amount_fcfa, platform, mode, upgrade_session_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'ia', $8) RETURNING id, status, amount_fcfa, created_at`,
+        [install.phone, install.name, install.email, install.id, offer.planId, offer.priceFcfa, install.platform, session.id],
+      );
+      order = ins.rows[0];
+      await logAudit(client, { actorType: 'client', actorId: install.email, orderId: order.id, sessionId: session.id, action: 'order.upgrade_requested', details: { planId: offer.planId } });
+    }
+    const { jeko_state, jeko_method, ...publicOrder } = order;
+    await client.query('COMMIT');
+    return res.status(201).json({
+      order: publicOrder,
+      plan: { id: offer.planId, name: 'Ajouter un technicien à mon assistance' },
+      payment: paymentBlock(publicOrder, 'Un technicien confirme la réception, puis il pourra prendre le relais.', { jeko_state, jeko_method }),
+    });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw err;
+  } finally { client.release(); }
 });
 
 const paySchema = z.object({ method: z.enum(JEKO_METHODS) });
@@ -437,10 +477,10 @@ appRouter.post('/app/orders/:id/pay', limiter, requireAppInstall, validateBody(p
   );
   if (!rows[0]) return res.status(404).json({ error: 'Commande introuvable ou déjà payée' });
   try {
-    const payment = await createJekoPayment({ orderId: rows[0].id, amountFcfa: Number(rows[0].amount_fcfa), method: (req.body as z.infer<typeof paySchema>).method as JekoMethod });
-    res.json({ url: payment.redirectUrl });
+    const payment = await checkoutJeko(rows[0].id, (req.body as z.infer<typeof paySchema>).method as JekoMethod);
+    res.json(payment);
   } catch (err) {
-    if (err instanceof JekoError) return res.status(502).json({ error: err.message });
+    if (err instanceof CheckoutError) return res.status(err.status).json({ error: err.message });
     throw err;
   }
 });
@@ -450,14 +490,16 @@ appRouter.get('/app/orders/:id', limiter, requireAppInstall, async (req, res) =>
   const install = req.appInstall!;
   if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Commande introuvable' });
   const { rows } = await pool.query(
-    `SELECT o.id, o.status, o.amount_fcfa, o.plan_id, p.name AS plan_name, p.metadata->>'scope' AS scope,
+    `SELECT o.id, o.status, o.amount_fcfa, o.plan_id, o.paid_at, o.paid_by_technician_id, o.jeko_transaction_id, p.name AS plan_name, p.metadata->>'scope' AS scope,
             EXISTS (SELECT 1 FROM sessions s WHERE s.order_id = o.id) AS used
      FROM orders o JOIN pricing_plans p ON p.id = o.plan_id
      WHERE o.id = $1 AND o.app_install_id = $2`,
     [req.params.id, install.id],
   );
   if (!rows[0]) return res.status(404).json({ error: 'Commande introuvable' });
-  res.json({ order: rows[0] });
+  const receipt = paymentReceipt(rows[0]);
+  const { paid_by_technician_id: _staff, jeko_transaction_id: _transaction, ...order } = rows[0];
+  res.json({ order, receipt });
 });
 
 /**
@@ -588,7 +630,7 @@ appRouter.post('/app/assistance', limiter, requireAppInstall, validateBody(start
 appRouter.post('/app/subscribe', limiter, requireAppInstall, async (req, res) => {
   const install = req.appInstall!;
 
-  const planResult = await pool.query('SELECT id, price_fcfa FROM pricing_plans WHERE id = $1 AND active = TRUE', [
+  const planResult = await pool.query('SELECT id, name, price_fcfa FROM pricing_plans WHERE id = $1 AND active = TRUE AND price_fcfa > 0', [
     SUBSCRIPTION_PLAN_ID,
   ]);
   const plan = planResult.rows[0];
@@ -596,30 +638,47 @@ appRouter.post('/app/subscribe', limiter, requireAppInstall, async (req, res) =>
 
   const client = await pool.connect();
   let order: { id: string; status: string; amount_fcfa: number; created_at: Date };
+  let checkout: { jeko_state?: string | null; jeko_method?: JekoMethod | null } = {};
   try {
     await client.query('BEGIN');
-    const orderResult = await client.query(
-      `INSERT INTO orders (client_phone, client_name, client_email, app_install_id, plan_id, amount_fcfa, platform)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, status, amount_fcfa, created_at`,
-      [install.phone, install.name, install.email, install.id, plan.id, plan.price_fcfa, install.platform],
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['subscription:' + install.email]);
+    const pending = await client.query(
+      `SELECT o.id, o.status, o.amount_fcfa, o.created_at, o.app_install_id, o.jeko_state, o.jeko_method
+       FROM subscriptions s JOIN orders o ON o.id = s.order_id
+       WHERE s.client_email = $1 AND s.plan_id = $2 AND s.status = 'pending_payment'
+         AND o.status = 'pending_payment' ORDER BY o.created_at DESC LIMIT 1`,
+      [install.email, plan.id],
     );
-    order = orderResult.rows[0];
-    await client.query(
-      `INSERT INTO subscriptions (client_phone, client_name, client_email, plan_id, order_id)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [install.phone, install.name, install.email, plan.id, order.id],
-    );
+    if (pending.rows[0]) {
+      const { app_install_id, jeko_state, jeko_method, ...reused } = pending.rows[0];
+      if (app_install_id !== install.id) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Un abonnement est en attente sur un autre appareil. Vérifiez ce paiement avant de renouveler.' });
+      }
+      checkout = { jeko_state, jeko_method };
+      order = reused;
+    } else {
+      const orderResult = await client.query(
+        `INSERT INTO orders (client_phone, client_name, client_email, app_install_id, plan_id, amount_fcfa, platform)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, status, amount_fcfa, created_at`,
+        [install.phone, install.name, install.email, install.id, plan.id, plan.price_fcfa, install.platform],
+      );
+      order = orderResult.rows[0];
+      await client.query(
+        `INSERT INTO subscriptions (client_phone, client_name, client_email, plan_id, order_id)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [install.phone, install.name, install.email, plan.id, order.id],
+      );
+      await logAudit(client, { actorType: 'client', actorId: install.email, orderId: order.id, action: 'subscription.requested' });
+    }
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw err;
-  } finally {
-    client.release();
-  }
+  } finally { client.release(); }
 
-  // Après libération de la connexion : jamais de seconde connexion demandée en tenant la première.
-  await logAudit(pool, { actorType: 'client', actorId: install.email, orderId: order.id, action: 'subscription.requested' });
-  res.status(201).json({ order });
+  res.status(201).json({ order, plan: { id: plan.id, name: plan.name },
+    payment: paymentBlock(order, "L'abonnement sera activé après confirmation du paiement.", checkout) });
 });
 
 const EVENT_TYPES = [

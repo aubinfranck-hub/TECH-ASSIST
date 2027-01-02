@@ -225,8 +225,9 @@ describe('Application : inscription par email, assistance offerte en base, abonn
       const r = await register();
       const a = await request(app).post('/api/app/orders').set(auth(r)).send({ planId: 'assistance_rapide' });
       const b = await request(app).post('/api/app/orders').set(auth(r)).send({ planId: 'diagnostic_express' });
-      expect(b.body.order.id).toBe(a.body.order.id);
+      expect(b.body.order.id).not.toBe(a.body.order.id);
       expect(b.body.order.amount_fcfa).toBe(500);
+      expect((await pool.query('SELECT status, amount_fcfa FROM orders WHERE id = $1', [a.body.order.id])).rows[0]).toMatchObject({ status: 'cancelled', amount_fcfa: 2000 });
     });
   });
 
@@ -236,11 +237,11 @@ describe('Application : inscription par email, assistance offerte en base, abonn
     const jeko = (orderId: string, over: Record<string, unknown> = {}) => ({
       id: 'txn_1',
       status: 'success',
-      amount: { amount: 2000, currency: 'XOF' },
+      amount: { amount: 200000, currency: 'XOF' },
       transactionType: 'payment',
       storeId: 'store-1',
       paymentMethod: 'wave',
-      transactionDetails: { reference: orderId },
+      transactionDetails: { id: 'pr_1', reference: orderId },
       ...over,
     });
     const hook = (payload: object, signature?: string) => {
@@ -258,9 +259,10 @@ describe('Application : inscription par email, assistance offerte en base, abonn
       process.env.JEKO_API_KEY_ID = 'kid';
       process.env.JEKO_STORE_ID = 'store-1';
       process.env.PUBLIC_WEB_URL = 'https://site.example';
+      process.env.JEKO_WEBHOOK_AMOUNT_UNIT = 'cents';
     };
     afterEach(() => {
-      for (const k of ['PAYMENT_WEBHOOK_SECRET', 'JEKO_API_KEY', 'JEKO_API_KEY_ID', 'JEKO_STORE_ID', 'PUBLIC_WEB_URL']) delete process.env[k];
+      for (const k of ['PAYMENT_WEBHOOK_SECRET', 'JEKO_API_KEY', 'JEKO_API_KEY_ID', 'JEKO_STORE_ID', 'PUBLIC_WEB_URL', 'JEKO_WEBHOOK_AMOUNT_UNIT']) delete process.env[k];
     });
 
     async function pendingOrder() {
@@ -289,7 +291,8 @@ describe('Application : inscription par email, assistance offerte en base, abonn
       const real = globalThis.fetch;
       globalThis.fetch = (async (url: string, init: RequestInit) => {
         seen.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
-        return new Response(JSON.stringify({ id: 'pr_1', redirectUrl: 'https://pay.jeko.africa/abc', status: 'pending' }), { status: 200 });
+        return new Response(JSON.stringify({ id: 'pr_1', storeId: 'store-1', reference: seen[seen.length - 1]!.body.reference,
+          type: 'redirect', paymentMethod: 'wave', redirectUrl: 'https://pay.jeko.africa/abc', status: 'pending' }), { status: 200 });
       }) as typeof fetch;
       try {
         const res = await request(app).post(`/api/app/orders/${id}/pay`).set(auth(r)).send({ method: 'wave' });
@@ -299,6 +302,9 @@ describe('Application : inscription par email, assistance offerte en base, abonn
         expect(seen[0]!.headers['X-API-KEY']).toBe('k');
         expect(seen[0]!.body).toMatchObject({ storeId: 'store-1', amountCents: 200000, currency: 'XOF', reference: id });
         expect((seen[0]!.body.paymentDetails as { data: { paymentMethod: string } }).data.paymentMethod).toBe('wave');
+        expect((await request(app).post(`/api/app/orders/${id}/pay`).set(auth(r)).send({ method: 'wave' })).body.url).toBe(res.body.url);
+        expect(seen).toHaveLength(1);
+        expect((await request(app).post(`/api/app/orders/${id}/pay`).set(auth(r)).send({ method: 'orange' })).status).toBe(409);
         expect((await request(app).post(`/api/app/orders/${id}/pay`).set(auth(r)).send({ method: 'bitcoin' })).status).toBe(400);
         const other = await register();
         expect((await request(app).post(`/api/app/orders/${id}/pay`).set(auth(other)).send({ method: 'wave' })).status).toBe(404);
@@ -307,11 +313,27 @@ describe('Application : inscription par email, assistance offerte en base, abonn
       }
     });
 
+    async function prepareCheckout(r: Registered, id: string, requestId = 'pr_1', method = 'wave') {
+      const real = globalThis.fetch;
+      globalThis.fetch = (async () => new Response(JSON.stringify({ id: requestId, storeId: 'store-1',
+        reference: id, type: 'redirect', paymentMethod: method, redirectUrl: 'https://pay.jeko.africa/abc', status: 'pending' }), { status: 200 })) as typeof fetch;
+      try {
+        await request(app).post(`/api/app/orders/${id}/pay`).set(auth(r)).send({ method }).expect(200);
+      } finally { globalThis.fetch = real; }
+    }
+
     it('notification signée, bon montant : commande payée, l\'assistance démarre sans technicien, rejeu sans effet', async () => {
       configure();
       const { r, id } = await pendingOrder();
-      expect((await hook(jeko(id))).status).toBe(200);
-      expect((await request(app).get(`/api/app/orders/${id}`).set(auth(r))).body.order.status).toBe('paid');
+      // Une notification, même authentique, ne peut payer une commande sans demande créée.
+      expect((await hook(jeko(id))).body.ignored).toBe('verification');
+      await prepareCheckout(r, id);
+      const paid = await hook(jeko(id));
+      expect(paid.status).toBe(200);
+      expect(paid.body.alreadyPaid).toBe(false);
+      const paidOrder = await request(app).get(`/api/app/orders/${id}`).set(auth(r));
+      expect(paidOrder.body.order.status).toBe('paid');
+      expect(paidOrder.body.receipt).toMatchObject({ type: 'payment_receipt', reference: id, currency: 'XOF', amountFcfa: 2000, channel: 'jeko', transactionId: 'txn_1' });
       expect((await request(app).post('/api/app/assistance').set(auth(r)).send({ orderId: id })).status).toBe(201);
       const replay = await hook(jeko(id));
       expect(replay.status).toBe(200);
@@ -321,12 +343,137 @@ describe('Application : inscription par email, assistance offerte en base, abonn
     it('mauvaise signature, mauvais montant, autre boutique, paiement en erreur : jamais payée', async () => {
       configure();
       const { r, id } = await pendingOrder();
+      await prepareCheckout(r, id);
       expect((await hook(jeko(id), 'deadbeef')).status).toBe(401);
-      expect((await hook(jeko(id, { amount: { amount: 500, currency: 'XOF' } }))).body.ignored).toBe('montant');
+      expect((await hook(jeko(id, { amount: { amount: 2000, currency: 'XOF' } }))).body.ignored).toBe('verification');
+      expect((await hook(jeko(id, { amount: { amount: 200000, currency: 'EUR' } }))).body.ignored).toBe('format');
+      expect((await hook(jeko(id, { transactionDetails: { id: 'wrong-request', reference: id } }))).body.ignored).toBe('verification');
+      expect((await hook(jeko(id, { paymentMethod: 'orange' }))).body.ignored).toBe('verification');
+      expect((await hook(jeko(id, { storeId: undefined }))).body.ignored).toBe('format');
       expect((await hook(jeko(id, { storeId: 'autre' }))).body.ignored).toBe('store');
       expect((await hook(jeko(id, { status: 'error' }))).body.ignored).toBe('error');
       expect((await request(app).get(`/api/app/orders/${id}`).set(auth(r))).body.order.status).toBe('pending_payment');
     });
+    it('une réservation de paiement fige le forfait, son prix et le choix de moyen', async () => {
+      configure();
+      process.env.AI_AGENT_ENABLED = 'true';
+      const { r, id } = await pendingOrder();
+      await prepareCheckout(r, id);
+      expect((await request(app).post('/api/app/orders').set(auth(r)).send({ planId: 'diagnostic_express' })).status).toBe(409);
+      const same = await request(app).post('/api/app/orders').set(auth(r)).send({ planId: 'assistance_rapide' });
+      expect(same.body.order.id).toBe(id);
+      expect(same.body.payment.amountFcfa).toBe(2000);
+      expect(same.body.payment.methods).toEqual(['wave']);
+      const token = await technicianToken();
+      expect((await request(app).post(`/api/orders/${id}/confirm-payment`).set('Authorization', `Bearer ${token}`)).status).toBe(409);
+      expect((await request(app).get(`/api/app/orders/${id}`).set(auth(r))).body.receipt).toBeNull();
+    });
+
+    it('deux demandes simultanées ne déclenchent qu’un seul appel de création au prestataire', async () => {
+      configure();
+      const { r, id } = await pendingOrder();
+      const real = globalThis.fetch; let calls = 0;
+      globalThis.fetch = (async () => {
+        calls++;
+        await new Promise(resolve => setTimeout(resolve, 60));
+        return new Response(JSON.stringify({ id: 'pr_1', storeId: 'store-1', reference: id,
+          status: 'pending', type: 'redirect', paymentMethod: 'wave', redirectUrl: 'https://pay.jeko.africa/abc' }), { status: 200 });
+      }) as typeof fetch;
+      try {
+        const results = await Promise.all([1,2].map(() => request(app).post(`/api/app/orders/${id}/pay`).set(auth(r)).send({ method: 'wave' })));
+        expect(results.some(result => result.status === 200)).toBe(true);
+        expect(results.every(result => [200,409].includes(result.status))).toBe(true);
+        expect(calls).toBe(1);
+      } finally { globalThis.fetch = real; }
+    });
+
+    it('une réponse réseau incertaine empêche le second POST et toute activation', async () => {
+      configure();
+      const { r, id } = await pendingOrder();
+      const real = globalThis.fetch;
+      let n = 0;
+      globalThis.fetch = (async () => { n++; throw new Error('timeout mock'); }) as typeof fetch;
+      try {
+        expect((await request(app).post(`/api/app/orders/${id}/pay`).set(auth(r)).send({ method: 'wave' })).status).toBe(502);
+        expect((await request(app).post(`/api/app/orders/${id}/pay`).set(auth(r)).send({ method: 'wave' })).status).toBe(409);
+        expect(n).toBe(1);
+      } finally { globalThis.fetch = real; }
+      expect((await request(app).get(`/api/app/orders/${id}`).set(auth(r))).body.order.status).toBe('pending_payment');
+      expect((await hook(jeko(id))).body.ignored).toBe('verification');
+    });
+
+    it('une transaction signée ne règle pas deux commandes distinctes', async () => {
+      configure();
+      const a = await pendingOrder();
+      await prepareCheckout(a.r, a.id);
+      expect((await hook(jeko(a.id))).body.alreadyPaid).toBe(false);
+      const b = await pendingOrder();
+      await prepareCheckout(b.r, b.id, 'pr_2');
+      const reused = await hook(jeko(b.id, { transactionDetails: { id: 'pr_2', reference: b.id } }));
+      expect(reused.body.ignored).toBe('verification');
+      expect((await request(app).get(`/api/app/orders/${b.id}`).set(auth(b.r))).body.order.status).toBe('pending_payment');
+    });
+
+    it('abonnement : une commande en attente, encaissement Jèko puis activation et reçu', async () => {
+      configure();
+      const r = await register();
+      const [x, y] = await Promise.all([
+        request(app).post('/api/app/subscribe').set(auth(r)),
+        request(app).post('/api/app/subscribe').set(auth(r)),
+      ]);
+      expect(x.status).toBe(201);
+      expect(y.status).toBe(201);
+      const id = x.body.order.id;
+      expect(y.body.order.id).toBe(id);
+      expect(x.body.payment).toMatchObject({ amountFcfa: 10000, automatic: true });
+      expect((await pool.query('SELECT count(*)::int n FROM subscriptions WHERE order_id = $1', [id])).rows[0].n).toBe(1);
+      await prepareCheckout(r, id);
+      expect((await hook(jeko(id, { amount: { amount: 1000000, currency: 'XOF' } }))).body.alreadyPaid).toBe(false);
+      expect((await pool.query('SELECT status FROM subscriptions WHERE order_id = $1', [id])).rows[0].status).toBe('active');
+      const receipt = await request(app).get(`/api/app/orders/${id}`).set(auth(r));
+      expect(receipt.body.receipt).toMatchObject({ amountFcfa: 10000, transactionId: 'txn_1' });
+      expect((await hook(jeko(id, { amount: { amount: 1000000, currency: 'XOF' } }))).body.alreadyPaid).toBe(true);
+    });
+
+    it('réconciliation admin : GET authentifié, référence exacte, montant et transaction vérifiés', async () => {
+      configure();
+      const { r, id } = await pendingOrder();
+      const real = globalThis.fetch;
+      globalThis.fetch = (async () => { throw new Error('timeout mock'); }) as typeof fetch;
+      try {
+        await request(app).post(`/api/app/orders/${id}/pay`).set(auth(r)).send({ method: 'wave' }).expect(502);
+      } finally { globalThis.fetch = real; }
+      const token = await technicianToken();
+      const path = `/api/admin/orders/${id}/reconcile-jeko`;
+      const admin = { Authorization: `Bearer ${token}` };
+      await request(app).post(path).set(auth(r)).send({ requestId: 'recovered-pr' }).expect(401);
+      let seen = 0;
+      let reference = 'wrong';
+      let amount = 200000;
+      globalThis.fetch = (async (url: string, init: RequestInit) => {
+        seen++;
+        expect(url).toBe('https://api.jeko.africa/partner_api/payment_requests/recovered-pr');
+        expect(init.method).toBe('GET');
+        expect((init.headers as Record<string, string>)['X-API-KEY']).toBe('k');
+        return new Response(JSON.stringify({ id: 'recovered-pr', storeId: 'store-1', reference, type: 'redirect', paymentMethod: 'wave', status: 'success',
+          transaction: { id: 'txn-recovered', status: 'success', amount: { amount, currency: 'XOF' } } }), { status: 200 });
+      }) as typeof fetch;
+      try {
+        await request(app).post(path).set(admin).send({ requestId: 'recovered-pr' }).expect(409);
+        reference = id; amount = 2000;
+        await request(app).post(path).set(admin).send({ requestId: 'recovered-pr' }).expect(409);
+        amount = 200000;
+        await request(app).post(path).set(admin).send({ requestId: 'recovered-pr' }).expect(200);
+        await request(app).post(path).set(admin).send({ requestId: 'recovered-pr' }).expect(200);
+        expect(seen).toBe(4);
+        expect((await request(app).get(`/api/app/orders/${id}`).set(auth(r))).body.receipt).toMatchObject({ transactionId: 'txn-recovered', amountFcfa: 2000 });
+        const ledger = await request(app).get('/api/admin/billing').set(admin).expect(200);
+        expect(ledger.body.orders.find((o: { id: string }) => o.id === id)).toMatchObject({ jeko_state: 'confirmed', receipt: { transactionId: 'txn-recovered' } });
+        expect(ledger.body.totals).toEqual(expect.arrayContaining([expect.objectContaining({ status: 'paid', amountFcfa: 2000 })]));
+        expect((await request(app).post(`/api/admin/orders/${id}/refund`).set(admin).send({ reason: 'Test mock' })).status).toBe(409);
+      } finally { globalThis.fetch = real; }
+    });
+
   });
 
   describe('assistance offerte (retenue en base)', () => {

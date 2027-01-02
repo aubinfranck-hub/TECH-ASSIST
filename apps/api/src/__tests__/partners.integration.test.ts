@@ -49,10 +49,11 @@ async function partner(adminToken: string, opts: { twoFactor?: boolean; name?: s
 const jeko = (orderId: string, over: Record<string, unknown> = {}) => ({
   id: 'txn_viewer_1',
   status: 'success',
-  amount: { amount: 500, currency: 'XOF' },
+  amount: { amount: 50000, currency: 'XOF' },
   transactionType: 'payment',
   storeId: 'store-1',
-  transactionDetails: { reference: orderId },
+  paymentMethod: 'wave',
+  transactionDetails: { id: 'pay_1', reference: orderId },
   ...over,
 });
 function hook(payload: object) {
@@ -95,11 +96,12 @@ describe('Partenaires (viewer) : 3 minutes gratuites puis 500 FCFA la session', 
     process.env.JEKO_API_KEY_ID = 'kid';
     process.env.JEKO_STORE_ID = 'store-1';
     process.env.PUBLIC_WEB_URL = 'https://site.example';
+    process.env.JEKO_WEBHOOK_AMOUNT_UNIT = 'cents';
     adminToken = (await account('admin', 'admin')).token;
   });
   afterEach(() => {
     vi.unstubAllGlobals();
-    for (const k of ['PAYMENT_WEBHOOK_SECRET', 'JEKO_API_KEY', 'JEKO_API_KEY_ID', 'JEKO_STORE_ID', 'PUBLIC_WEB_URL', 'RUSTDESK_ID_SERVER', 'RUSTDESK_RELAY_SERVER', 'RUSTDESK_PUBLIC_KEY', 'VIEWER_FREE_SECONDS', 'VIEWER_GRACE_SECONDS', 'VIEWER_MAX_FREE_PER_DAY']) delete process.env[k];
+    for (const k of ['PAYMENT_WEBHOOK_SECRET', 'JEKO_API_KEY', 'JEKO_API_KEY_ID', 'JEKO_STORE_ID', 'PUBLIC_WEB_URL', 'JEKO_WEBHOOK_AMOUNT_UNIT', 'RUSTDESK_ID_SERVER', 'RUSTDESK_RELAY_SERVER', 'RUSTDESK_PUBLIC_KEY', 'VIEWER_FREE_SECONDS', 'VIEWER_GRACE_SECONDS', 'VIEWER_MAX_FREE_PER_DAY']) delete process.env[k];
   });
   afterAll(async () => {
     await pool.end();
@@ -222,11 +224,13 @@ describe('Partenaires (viewer) : 3 minutes gratuites puis 500 FCFA la session', 
       expect((await request(app).get(`/api/partner/viewer-sessions/${s.id}`).set(bearer(p.token))).body.session.state).toBe('payment_required');
 
       // Paiement Jèko : la demande part pour 500 FCFA, la notification signée la confirme.
-      const jekoFetch = vi.fn(async () => new Response(JSON.stringify({ id: 'pay_1', redirectUrl: 'https://pay.jeko.example/abc' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      const jekoFetch = vi.fn(async (_url: string, init: RequestInit) => new Response(JSON.stringify({ id: 'pay_1',
+        storeId: 'store-1', reference: JSON.parse(String(init.body)).reference, type: 'redirect', paymentMethod: 'wave',
+        status: 'pending', redirectUrl: 'https://pay.jeko.africa/abc' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       vi.stubGlobal('fetch', jekoFetch);
       const pay = await request(app).post(`/api/partner/viewer-sessions/${s.id}/pay`).set(bearer(p.token)).send({ method: 'wave' });
       expect(pay.status).toBe(200);
-      expect(pay.body.url).toBe('https://pay.jeko.example/abc');
+      expect(pay.body.url).toBe('https://pay.jeko.africa/abc');
       const sent = JSON.parse(((jekoFetch.mock.calls[0] as unknown[])[1] as { body: string }).body);
       expect(sent.amountCents).toBe(50000);
       const orderId = (await pool.query('SELECT order_id FROM sessions WHERE id = $1', [s.id])).rows[0].order_id as string;

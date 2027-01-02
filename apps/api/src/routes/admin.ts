@@ -6,6 +6,9 @@ import { pool } from '../db/pool.js';
 import { requireAuth } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { logAudit } from '../utils/audit.js';
+import { jekoConfigured } from '../payments/jeko.js';
+import { paymentReceipt } from '../payments/receipt.js';
+import { freeLaunch } from '../utils/offers.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth('admin'));
@@ -21,6 +24,25 @@ adminRouter.get('/orders', async (req, res) => {
     [status ?? null],
   );
   res.json({ orders: rows });
+});
+
+/** Vue de facturation : écritures internes confirmées, pas un relevé de compte ni une FNE. */
+adminRouter.get('/billing', async (_req, res) => {
+  const totals = await pool.query(`SELECT status, count(*)::int AS count, COALESCE(sum(amount_fcfa), 0)::text AS amount
+    FROM orders WHERE amount_fcfa > 0 GROUP BY status`);
+  const rows = await pool.query(`SELECT o.id, o.status, o.amount_fcfa, o.created_at, o.paid_at,
+    o.paid_by_technician_id, o.jeko_state, o.jeko_method, o.jeko_request_id, o.jeko_transaction_id, p.name AS plan_name
+    FROM orders o JOIN pricing_plans p ON p.id = o.plan_id
+    WHERE o.amount_fcfa > 0 ORDER BY o.created_at DESC LIMIT 200`);
+  res.json({
+    paymentConfigured: jekoConfigured(), freeLaunch: freeLaunch(),
+    totals: totals.rows.map(r => ({ status: r.status, count: r.count, amountFcfa: Number(r.amount) })),
+    orders: rows.rows.map(r => {
+      const receipt = paymentReceipt(r);
+      const { paid_by_technician_id: _staff, ...order } = r;
+      return { ...order, receipt };
+    }),
+  });
 });
 
 const createTechnicianSchema = z.object({
@@ -62,7 +84,7 @@ const refundSchema = z.object({ reason: z.string().min(3).max(500) });
 /** RF-42 : remboursements et litiges journalisés. */
 adminRouter.post('/orders/:id/refund', validateBody(refundSchema), async (req, res) => {
   const { rows } = await pool.query(
-    `UPDATE orders SET status = 'refunded' WHERE id = $1 AND status = 'paid' RETURNING id, status`,
+    `UPDATE orders SET status = 'refunded' WHERE id = $1 AND status = 'paid' AND jeko_state IS NULL RETURNING id, status`,
     [req.params.id],
   );
   if (rows.length === 0) return res.status(409).json({ error: 'Commande non remboursable' });

@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { pool } from '../db/pool.js';
 import { requireAuth } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
-import { JEKO_METHODS, JekoError, createJekoPayment, jekoConfigured, type JekoMethod } from '../payments/jeko.js';
+import { JEKO_METHODS, jekoConfigured, type JekoMethod } from '../payments/jeko.js';
+import { checkoutJeko, CheckoutError } from '../payments/jekoCheckout.js';
 import { VIEWER_PLAN_ID, closeViewerOrderIfUnpaid, freeSeconds, graceSeconds, grantFreeSeconds, loadViewerSession, settleViewerSession, viewerView, type ViewerSessionRow } from '../partners/viewer.js';
 import { logAudit } from '../utils/audit.js';
 import { decryptSecret } from '../utils/crypto.js';
@@ -256,6 +257,8 @@ partnerRouter.post('/partner/viewer-sessions/:id/pay', ...guard, validateBody(pa
   if (v.state === 'ended') return res.status(409).json({ code: 'ended', error: 'Cette session est terminée.' });
   if (v.state === 'paid') return res.status(409).json({ code: 'already_paid', error: 'Cette session est déjà payée.' });
   if (!jekoConfigured()) {
+    const existing = await pool.query('SELECT jeko_state FROM orders WHERE id = $1', [row.order_id]);
+    if (existing.rows[0]?.jeko_state) return res.status(409).json({ error: 'Une demande de paiement existe déjà. Ne payez pas à nouveau avant vérification.' });
     return res.status(503).json({
       error: 'Paiement en ligne indisponible pour le moment.',
       reference: row.order_id.slice(0, 8).toUpperCase(),
@@ -263,10 +266,10 @@ partnerRouter.post('/partner/viewer-sessions/:id/pay', ...guard, validateBody(pa
     });
   }
   try {
-    const payment = await createJekoPayment({ orderId: row.order_id, amountFcfa: Number(row.amount_fcfa), method: (req.body as z.infer<typeof paySchema>).method as JekoMethod });
-    res.json({ url: payment.redirectUrl });
+    const payment = await checkoutJeko(row.order_id, (req.body as z.infer<typeof paySchema>).method as JekoMethod);
+    res.json(payment);
   } catch (err) {
-    if (err instanceof JekoError) return res.status(502).json({ error: err.message });
+    if (err instanceof CheckoutError) return res.status(err.status).json({ error: err.message });
     throw err;
   }
 });
