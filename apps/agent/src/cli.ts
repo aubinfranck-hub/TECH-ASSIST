@@ -279,7 +279,9 @@ async function main() {
       let code = startedSession?.code;
       if (!code) {
         try {
-          const response = await fetch(`${(apiBase ?? DEFAULT_API_BASE).replace(/\\/$/,'')}/api/app/sessions/${target.sessionId}/personal-support`, { headers: { Authorization: `Bearer ${target.token}` }, signal: AbortSignal.timeout(10000) });
+          const root = apiBase ?? DEFAULT_API_BASE;
+          const prefix = root.endsWith('/') ? root.slice(0,-1) : root;
+          const response = await fetch(`${prefix}/api/app/sessions/${target.sessionId}/personal-support`, { headers: { Authorization: `Bearer ${target.token}` }, signal: AbortSignal.timeout(10000) });
           if (response.ok) code = (await response.json() as { code?: string }).code;
         } catch { /* La discussion reste accessible si le dossier ne peut pas être ouvert. */ }
       }
