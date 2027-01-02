@@ -14,8 +14,9 @@ export async function runVisualMicrophone(smoke = false): Promise<number> {
   try {
     await writeFile(file, '\ufeff' + VISUAL_MICROPHONE_SCRIPT, { encoding: 'utf8', flag: 'wx' });
     return await new Promise<number>((resolve, reject) => {
-      const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-File', file, ...(smoke ? ['-Smoke'] : [])], {
-        windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'],
+      const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Normal', '-File', file, ...(smoke ? ['-Smoke'] : [])], {
+        // Do not set SW_HIDE for the native interactive window.
+        windowsHide: false, stdio: ['ignore', 'inherit', 'inherit'],
       });
       const timer = smoke ? setTimeout(() => { child.kill(); reject(new Error('Fenêtre de recette : délai dépassé')); }, 60_000) : undefined;
       child.on('error', err => { if (timer) clearTimeout(timer); reject(err); });
