@@ -1,129 +1,160 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { SITE_IMAGES } from '../lib/imageSources.js';
 
 const RELEASES = 'https://github.com/aubinfranck-hub/TECH-ASSIST/releases/download';
 export const WINDOWS_URL = `${RELEASES}/agent-latest/tech-assist-agent.exe`;
 export const ANDROID_URL = `${RELEASES}/android-latest/tech-assist-android.apk`;
 
-const STEPS = [
-  { title: 'Vous téléchargez et vous ouvrez', text: 'Sur votre ordinateur Windows ou votre téléphone Android. Pas de compte à créer : un numéro d’aide s’affiche tout de suite.' },
-  { title: 'L’IA vous aide, tout de suite', text: 'Décrivez votre problème comme à un technicien, par écrit ou à voix haute. Elle cherche, vous guide et, sur Windows, répare avec votre accord.' },
-  { title: 'Un technicien prend le relais', text: 'Si elle n’y arrive pas, un technicien est alerté. Vous lui donnez votre numéro, vous acceptez, et il règle le problème avec vous, à distance.' },
-];
+const SERVICES = [
+  { icon: 'diagnostic', title: 'Dépannage informatique', text: 'Son, microphone, stockage, connexion ou ordinateur lent : décrivez le problème et avancez avec des conseils adaptés.', state: 'Assistance', color: 'red' },
+  { icon: 'apps', title: 'Aide aux applications', text: 'Comprendre les logiciels du quotidien, trouver une fonction ou débloquer une utilisation : un accompagnement au bon moment.', state: 'Nouveau parcours en préparation', color: 'red' },
+  { icon: 'learn', title: 'Formation pas à pas', text: 'Des consignes courtes pour apprendre à votre rythme. Revenez sur une étape et vérifiez vous-même le résultat.', state: 'Nouveau parcours en préparation', color: 'red' },
+  { icon: 'screen', title: 'Guidage visuel écrit', text: 'Dans la version Windows en préparation, choisissez votre écran, vérifiez son aperçu puis autorisez, si nécessaire, une analyse contextuelle.', state: 'En recette Windows', color: 'red' },
+] as const;
+
+const APPS = [
+  ['Ou', 'Outlook', 'Ajouter un compte · créer un dossier', '#2563eb'],
+  ['W', 'Word', 'Exporter un document en PDF', '#275cb2'],
+  ['X', 'Excel', 'Filtrer les données d’un tableau', '#17834c'],
+  ['Ch', 'Chrome', 'Retrouver ses téléchargements', '#b45309'],
+  ['Win', 'Windows', 'Retrouver une application', '#475569'],
+  ['S', 'Sage', 'Identifier version et fonctionnalités', '#166534'],
+  ['O', 'Odoo', 'Préparer un devis', '#714b67'],
+  ['A', 'AutoCAD', 'Zoom et navigation dans un dessin', '#b91c1c'],
+  ['+', 'Autre application', 'Préparer une question personnalisée', '#475569'],
+] as const;
 
 const FAQ = [
-  ['Est-ce que c’est gratuit ?', 'Oui pendant le lancement. Les prix habituels seront annoncés avant toute facturation.'],
-  ['Le technicien voit-il mes fichiers ?', 'Il ne voit votre écran qu’après votre accord, et vous pouvez tout arrêter à tout moment. Il n’accède ni à vos documents, ni à vos photos, ni à vos mots de passe.'],
-  ['Et si mon problème est matériel ?', 'Un technicien peut vous orienter, ou intervenir sur place si nécessaire.'],
-];
+  ['Comment commencer ?', 'Téléchargez la version actuellement publiée pour votre appareil. Ouvrez-la, suivez le parcours proposé et décrivez votre problème. Le site permet également de suivre votre demande par numéro d’aide.'],
+  ['Les nouveaux parcours sont-ils déjà disponibles ?', 'L’aide aux applications, la formation intégrée et le nouveau guidage visuel Windows sont présentés en aperçu de recette. Ils ne sont pas encore dans le téléchargement public ; ils seront annoncés lors de la publication de la nouvelle version.'],
+  ['Est-ce que c’est gratuit ?', 'Le lancement gratuit reste annoncé pour l’assistance actuelle. Les modalités et tarifs applicables seront communiqués avant toute prestation payante.'],
+  ['Mon écran est-il transmis automatiquement ?', 'Non pour le nouveau guidage visuel : vous choisissez l’écran, vérifiez son aperçu et autorisez l’envoi. Un chat en ligne peut utiliser un service externe et les échanges peuvent être conservés dans le dossier de l’assistance. Ne transmettez pas de mot de passe, de code bancaire ni de données sensibles.'],
+  ['Et si j’ai besoin d’un technicien ?', 'Si votre offre ou votre parcours le permet, demandez un technicien dans l’application. Le partage et le contrôle à distance nécessitent votre accord. Une intervention sur place peut être proposée selon le besoin.'],
+] as const;
 
-function DownloadCard({ icon, title, text, href, action, note }: { icon: string; title: string; text: string; href: string; action: string; note: string }) {
+type IconName = 'diagnostic' | 'apps' | 'learn' | 'screen' | 'download' | 'phone' | 'shield' | 'support' | 'arrow' | 'check';
+function Icon({ name, className = 'h-6 w-6' }: { name: IconName; className?: string }) {
+  const paths: Record<IconName, React.ReactNode> = {
+    diagnostic: <><path d="M3 12h4l3-7 4 14 3-7h4"/><path d="M3 4v16h18"/></>,
+    apps: <><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></>,
+    learn: <><path d="M3 4h8a3 3 0 0 1 3 3v14a4 4 0 0 0-4-3H3zM14 7a3 3 0 0 1 3-3h4v14h-3a4 4 0 0 0-4 3"/><path d="M6 8h4M6 12h4"/></>,
+    screen: <><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4m-5-9 3-3 3 2 3-4"/></>,
+    download: <><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></>,
+    phone: <><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></>,
+    shield: <><path d="m12 3 8 3v6c0 5-6 8-8 9-2-1-8-4-8-9V6z"/><path d="m8 12 3 3 5-6"/></>,
+    support: <><path d="M3 13v-2a9 9 0 0 1 18 0v2m-18 0v5h4v-6H3m18 1v5h-4v-6h4m0 6c0 3-4 3-7 3"/></>,
+    arrow: <><path d="M4 12h15m-6-6 6 6-6 6"/></>,
+    check: <path d="m5 12 4 4L19 6"/>,
+  };
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">{paths[name]}</svg>;
+}
+
+function ProductPreview() {
+  const samples = [
+    { app: 'Diagnostic', icon: 'diagnostic' as const, question: 'Mon microphone ne fonctionne pas', mode: 'Vérification locale', step: 'Contrôler le microphone', text: 'Ouvrez Paramètres > Son > Entrée et vérifiez le périphérique sélectionné.', next: 'Vérifiez le niveau avant de faire un test.' },
+    { app: 'Applications', icon: 'apps' as const, question: 'Comment filtrer mon tableau Excel ?', mode: 'Formation • Excel', step: 'Filtrer un tableau', text: 'Cliquez dans votre tableau et vérifiez que la première ligne contient les noms de colonnes.', next: 'Dans Données, choisissez Filtrer.' },
+    { app: 'Guidage écran', icon: 'screen' as const, question: 'Aidez-moi à comprendre cet écran', mode: 'Guidage visuel • aperçu local', step: 'Choisir un écran', text: 'Masquez les informations sensibles et vérifiez la capture avant tout envoi.', next: 'Aucune capture ni analyse n’est lancée ici.' },
+  ];
+  const [selection, setSelection] = useState(1);
+  const sample = samples[selection]!;
   return (
-    <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
-      <span className="text-4xl" aria-hidden>{icon}</span>
-      <h3 className="mt-4 font-display text-xl font-extrabold">{title}</h3>
-      <p className="mt-2 flex-1 text-sm leading-6 text-slate-600">{text}</p>
-      <a href={href} className="ta-button-primary mt-5 w-full">{action}</a>
-      <p className="mt-2 text-center text-xs text-slate-500">{note}</p>
+    <div className="min-w-0">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-600">
+        <span className="inline-flex items-center gap-2 rounded-full border border-[#fecaca] bg-white px-3 py-1.5 font-bold text-[#9f1d20]"><span className="h-2 w-2 rounded-full bg-[#cb2027]" /> Aperçu de la version Windows en préparation</span>
+        <span>Démonstration interactive</span>
+      </div>
+      <div className="overflow-hidden rounded-[1.55rem] border border-slate-200 bg-white shadow-[0_28px_70px_rgba(38,24,24,.14)]">
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3 text-xs font-semibold text-slate-500"><span>TechAssist • Assistance visuelle</span><span aria-hidden="true">—　□　×</span></div>
+        <div className="grid bg-[#f7f8fa] sm:grid-cols-[145px_1fr]">
+          <div className="flex min-w-0 flex-col border-b border-slate-200 bg-white px-3 py-4 sm:border-b-0 sm:border-r">
+            <div className="mb-3 flex items-center gap-2 sm:flex-col sm:gap-1">
+              <img src="/logo-mark.svg" alt="" className="h-9 w-9" />
+              <div className="leading-tight sm:text-center"><strong className="block text-[13px] tracking-tight text-slate-950">TECHASSIST</strong><span className="text-[9px] text-slate-500">NTIC STRATEGY</span></div>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-1" aria-label="Exemples de parcours">
+              {samples.map((item, index) => <button key={item.app} type="button" aria-pressed={selection === index} onClick={() => setSelection(index)} className={'flex min-w-0 items-center justify-center gap-1.5 rounded-lg py-2.5 text-[10px] font-bold sm:justify-start sm:px-2.5 sm:text-xs ' + (selection === index ? 'bg-[#cb2027] text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-700 hover:bg-red-50')}><Icon name={item.icon} className="hidden h-4 w-4 shrink-0 sm:block"/>{item.app}</button>)}
+            </div>
+            <div className="mt-4 hidden border-t border-slate-200 pt-4 text-[10px] font-semibold text-slate-400 sm:block">RACCOURCIS</div>
+            <div className="mt-2 hidden space-y-2 sm:block">{['Microphone', 'Son', 'Stockage'].map((label) => <div key={label} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-600">{label}</div>)}</div>
+          </div>
+          <div className="min-w-0 p-3.5 sm:p-5">
+            <div className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-[10px] font-bold text-slate-500">DÉCRIVEZ VOTRE BESOIN</p><p className="mt-2 break-words rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800">{sample.question}</p></div>
+            <p className="mt-5 text-lg font-extrabold leading-tight text-slate-950">Comprendre et résoudre</p>
+            <p className="mt-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs font-semibold text-slate-700">{sample.mode}</p>
+            <div className="mt-2 rounded-lg bg-[#cb2027] p-2.5 text-center text-xs font-bold text-white" aria-hidden="true">Exemple de guide TechAssist</div>
+            <div className="mt-4 flex items-center justify-between text-[10px] font-bold text-[#a31c21]"><span>ÉTAPE 1/3</span><span>Exemple illustratif</span></div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200"><div className="h-full w-1/3 rounded-full bg-[#cb2027]"/></div>
+            <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3" aria-live="polite"><p className="flex items-center gap-2 text-xs font-extrabold text-slate-900"><Icon name="check" className="h-4 w-4 text-emerald-700"/>{sample.step}</p><p className="mt-2 text-xs leading-5 text-slate-600">{sample.text}</p></div>
+            <div className="mt-3 rounded-xl border border-[#fecaca] border-l-[3px] border-l-[#cb2027] bg-[#fff4f4] p-3"><p className="text-[10px] font-extrabold uppercase text-[#a31c21]">Prochaine étape</p><p className="mt-1 text-xs leading-5 text-slate-700">{sample.next}</p></div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-[10px] text-slate-500"><span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-emerald-600"/> Démonstration locale • Aucun accès à votre appareil</span><span>Contrôle utilisateur</span></div>
+      </div>
+      <p className="mt-3 text-xs leading-5 text-slate-600">Cet aperçu du produit n’est pas une session d’assistance : aucune donnée saisie, aucun diagnostic réel ni appel externe.</p>
     </div>
   );
 }
 
-/**
- * Le site n'est qu'une vitrine : il explique et fait télécharger. Tout le reste (aide de l'IA, demande de technicien, partage d'écran)
- * se passe dans l'application, comme avec AnyDesk ou TeamViewer.
- */
 export function HomePage() {
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const digits = code.replace(/\D/g, '');
 
   return (
-    <div>
-      <section className="relative overflow-hidden bg-[#07101d] text-white">
-        <img src={SITE_IMAGES.hero} alt="" className="h-48 w-full object-cover object-[70%_center] sm:h-64 lg:absolute lg:inset-y-0 lg:right-0 lg:h-full lg:w-[60%] lg:object-center" fetchPriority="high" />
-        <div className="pointer-events-none absolute inset-x-0 top-0 hidden h-full bg-gradient-to-r from-[#07101d] from-40% via-[#07101d]/70 to-transparent lg:block" />
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-transparent via-transparent to-[#07101d] sm:h-64 lg:hidden" />
-        <div className="ta-container relative">
-          <div className="max-w-xl pb-10 pt-2 lg:py-20">
-            <p className="text-xs font-semibold uppercase tracking-[.12em] text-slate-300 sm:text-sm">Assistance informatique à distance</p>
-            <h1 className="mt-3 font-display text-[2.4rem] font-extrabold leading-[1.04] sm:text-5xl">
-              Un technicien dans votre ordinateur et votre téléphone.
-            </h1>
-            <p className="mt-4 text-base leading-7 text-slate-200 sm:text-lg">
-              Téléchargez Tech Assist et ouvrez-le. Une IA vous aide tout de suite ; si elle n’y arrive pas, un technicien prend la main à distance, avec votre accord.
-            </p>
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <a href={WINDOWS_URL} className="ta-button bg-brand-600 text-white hover:bg-brand-500 sm:px-7">↓ Windows</a>
-              <a href={ANDROID_URL} className="ta-button border border-white/30 text-white hover:bg-white/10 sm:px-7">↓ Android</a>
-            </div>
-            <p className="mt-3 text-xs text-slate-400">Gratuit pendant le lancement · aucun compte à créer</p>
+    <div className="ta-home">
+      <section className="relative overflow-hidden border-b border-slate-200 bg-white">
+        <div className="pointer-events-none absolute -right-40 -top-52 h-[34rem] w-[34rem] rounded-full bg-[#fff0f0]" />
+        <div className="ta-container relative grid items-center gap-9 py-14 lg:grid-cols-[.9fr_1.1fr] lg:gap-14 lg:py-20">
+          <div className="min-w-0">
+            <p className="inline-flex items-center gap-2 rounded-full border border-[#fecaca] bg-[#fff5f5] px-3 py-2 text-xs font-extrabold uppercase tracking-wide text-[#a31c21]"><Icon name="shield" className="h-4 w-4"/> Un produit NTIC STRATEGY</p>
+            <h1 className="mt-5 max-w-2xl font-display text-[2.65rem] font-extrabold leading-[1.03] text-slate-950 sm:text-5xl xl:text-[3.65rem]">Votre assistance informatique, <span className="text-[#cb2027]">à chaque étape.</span></h1>
+            <p className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">Dépanner votre appareil, apprendre un logiciel ou demander l’aide d’un technicien : TechAssist vous accompagne. Découvrez aussi notre nouveau guidage écrit en préparation pour Windows.</p>
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row"><a href={WINDOWS_URL} className="ta-button-primary gap-2"><Icon name="download" className="h-5 w-5"/> Télécharger Windows</a><a href="#applications" className="ta-button-secondary gap-2">Découvrir les applications <Icon name="arrow" className="h-4 w-4"/></a></div>
+            <p className="mt-3 text-xs leading-5 text-slate-500">Téléchargement de la version publiée • Nouveaux parcours Windows en recette</p>
+            <div className="mt-7 flex flex-wrap gap-x-5 gap-y-3 text-xs font-semibold text-slate-600">{['Accompagnement en français', 'Accord avant intervention', 'Particuliers et PME'].map((item) => <span key={item} className="flex items-center gap-1.5"><Icon name="check" className="h-4 w-4 text-[#cb2027]"/>{item}</span>)}</div>
           </div>
+          <ProductPreview/>
         </div>
       </section>
-
-      <section id="telecharger" className="ta-container ta-section">
-        <h2 className="font-display text-3xl font-extrabold">Téléchargez l’application</h2>
-        <p className="mt-2 max-w-2xl text-slate-600">Tout se passe dans l’application : vous ne revenez plus sur le site.</p>
-        <div className="mt-8 grid gap-5 md:grid-cols-3">
-          <DownloadCard icon="🖥️" title="Windows" text="L’IA analyse et répare votre PC avec votre accord. Un technicien peut prendre la main si besoin." href={WINDOWS_URL} action="Télécharger pour Windows" note="Fichier .exe · ouvrez-le, acceptez la demande de Windows" />
-          <DownloadCard icon="📱" title="Android" text="Conseils de l’IA pas à pas sur votre téléphone, puis un technicien si nécessaire." href={ANDROID_URL} action="Télécharger pour Android" note="Fichier .apk · autorisez l’installation depuis ce navigateur" />
-          <div className="flex flex-col rounded-2xl border border-slate-200 bg-slate-50 p-6">
-            <span className="text-4xl" aria-hidden>🧑‍💻</span>
-            <h3 className="mt-4 font-display text-xl font-extrabold">Vous êtes technicien ?</h3>
-            <p className="mt-2 flex-1 text-sm leading-6 text-slate-600">Ouvrez votre espace : dès qu’un client demande de l’aide, un signal sonore (ding-dong) vous alerte. Vous tapez son numéro et vous vous connectez.</p>
-            <Link to="/technicien" className="ta-button-secondary mt-5 w-full">Ouvrir mon espace technicien</Link>
-            <p className="mt-2 text-center text-xs text-slate-500">Accès réservé aux techniciens Tech Assist</p>
-          </div>
+      <section id="services" className="ta-container py-14 sm:py-20 scroll-mt-24">
+        <p className="ta-eyebrow">VOTRE ASSISTANT AU QUOTIDIEN</p>
+        <h2 className="mt-3 max-w-2xl text-3xl font-extrabold text-slate-950 sm:text-4xl">Quatre façons de vous accompagner</h2>
+        <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{SERVICES.map((item) => <article key={item.title} className="ta-card flex min-w-0 flex-col p-5 sm:p-6"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fff0f0] text-[#cb2027]"><Icon name={item.icon}/></span><h3 className="mt-4 text-xl font-extrabold text-slate-950">{item.title}</h3><p className="mt-2 flex-1 text-sm leading-6 text-slate-600">{item.text}</p><p className="mt-5 border-t border-slate-100 pt-3 text-xs font-bold text-[#a31c21]">{item.state}</p></article>)}</div>
+      </section>
+      <section id="applications" className="scroll-mt-24 border-y border-slate-200 bg-white">
+        <div className="ta-container py-14 sm:py-20">
+          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end"><div><p className="ta-eyebrow">AIDE AUX APPLICATIONS • EN RECETTE WINDOWS</p><h2 className="mt-3 text-3xl font-extrabold text-slate-950 sm:text-4xl">Une question sur votre logiciel ?</h2><p className="mt-3 max-w-3xl text-sm leading-7 text-slate-600 sm:text-base">Le nouveau parcours propose des guides locaux et des exemples adaptés au logiciel choisi. Pour une question différente, préparez un message texte ou choisissez un guidage écran avec accord.</p></div><a href="#comment" className="ta-button-secondary shrink-0 gap-2">Voir le parcours <Icon name="arrow" className="h-4 w-4"/></a></div>
+          <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{APPS.map(([mark, name, desc, color]) => <article key={name} className="flex min-w-0 items-center gap-4 rounded-2xl border border-slate-200 bg-[#fafbfc] p-4 transition hover:border-red-200 hover:bg-white"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-lg font-extrabold text-white" style={{backgroundColor: color}} aria-hidden="true">{mark}</span><div className="min-w-0"><h3 className="font-extrabold text-slate-950">{name}</h3><p className="mt-1 break-words text-xs leading-5 text-slate-600">{desc}</p></div></article>)}</div>
+          <p className="mt-4 text-xs leading-5 text-slate-500">Exemples de formation, pas de promesse de prise en charge exhaustive. Les menus et possibilités varient selon version, installation et droits.</p>
         </div>
       </section>
-
-      <section id="comment" className="bg-white">
-        <div className="ta-container ta-section">
-          <h2 className="font-display text-3xl font-extrabold">Comment ça marche ?</h2>
-          <div className="mt-8 grid gap-6 md:grid-cols-3">
-            {STEPS.map((step, i) => (
-              <div key={step.title} className="rounded-2xl border border-slate-200 bg-[#f7f8fa] p-6">
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-600 font-display text-lg font-extrabold text-white">{i + 1}</span>
-                <h3 className="mt-5 font-extrabold">{step.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-slate-600">{step.text}</p>
-              </div>
-            ))}
+      <section id="comment" className="ta-container scroll-mt-24 py-14 sm:py-20">
+        <div className="grid gap-10 lg:grid-cols-2 lg:items-start">
+          <div><p className="ta-eyebrow">UNE ASSISTANCE À VOTRE RYTHME</p><h2 className="mt-3 text-3xl font-extrabold text-slate-950 sm:text-4xl">Comment commencer ?</h2>
+            <ol className="mt-6 space-y-4">{[
+              ['Téléchargez et ouvrez', 'Choisissez Windows ou Android. Le parcours de l’application vous permet de démarrer et de retrouver votre numéro d’aide.'],
+              ['Décrivez votre problème', 'Écrivez ce que vous souhaitez résoudre. Pour les nouveaux guides Windows, le parcours local explique les étapes sans appel IA.'],
+              ['Vérifiez et gardez la main', 'Suivez les consignes. Demandez une assistance humaine si le parcours le permet, et validez les interventions nécessaires.'],
+            ].map(([title, text], i) => <li key={title} className="flex gap-4 rounded-2xl border border-slate-200 bg-white p-4"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#cb2027] font-extrabold text-white">{i+1}</span><div><h3 className="font-extrabold text-slate-950">{title}</h3><p className="mt-1 text-sm leading-6 text-slate-600">{text}</p></div></li>)}</ol>
           </div>
+          <div className="rounded-[1.5rem] border border-red-100 bg-[#fff5f5] p-6 sm:p-8"><Icon name="shield" className="h-10 w-10 text-[#cb2027]"/><h2 className="mt-4 text-2xl font-extrabold text-slate-950">C’est vous qui décidez.</h2><p className="mt-3 text-sm leading-6 text-slate-700">Le nouveau guidage visuel ne capture pas votre écran en arrière-plan. Prévisualisez, masquez ce qui est sensible et autorisez l’envoi uniquement si vous le souhaitez.</p><ul className="mt-5 space-y-3 text-sm font-semibold text-slate-800">{['Guides locaux sans transmission externe', 'Aide texte : envoi volontaire depuis le chat', 'Partage et intervention à distance sur accord', 'Ne communiquez jamais de mot de passe ou code bancaire'].map((item) => <li className="flex gap-2" key={item}><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0 text-[#cb2027]"/>{item}</li>)}</ul><Link to="/confidentialite" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#a31c21] underline underline-offset-4">Politique de confidentialité <Icon name="arrow" className="h-4 w-4"/></Link></div>
         </div>
       </section>
-
-      <section id="suivre" className="ta-container ta-section">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (digits.length === 9) navigate(`/session?code=${digits}`);
-          }}
-          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card sm:flex sm:items-end sm:gap-6"
-        >
-          <div className="sm:flex-1">
-            <h2 className="font-display text-xl font-extrabold">Suivre ma demande</h2>
-            <p className="mt-1 text-sm text-slate-600">Vous avez déjà ouvert l’application ? Tapez votre numéro d’aide pour voir où en est votre demande.</p>
-          </div>
-          <div className="mt-4 flex gap-2 sm:mt-0">
-            <input inputMode="numeric" autoComplete="off" placeholder="123 456 789" value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, '').slice(0, 11))} className="ta-input w-44 text-center font-mono text-lg tracking-[0.15em]" aria-label="Votre numéro d’aide" />
-            <button disabled={digits.length !== 9} className="ta-button-secondary !w-auto px-5 disabled:opacity-50">Voir</button>
-          </div>
+      <section id="telecharger" className="scroll-mt-24 bg-[#171b26] text-white">
+        <div className="ta-container py-14 sm:py-16"><p className="text-xs font-extrabold uppercase tracking-widest text-red-300">VERSION PUBLIÉE</p><h2 className="mt-3 text-3xl font-extrabold sm:text-4xl">Téléchargez TechAssist</h2><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">L’ancien parcours d’assistance reste disponible. Les nouveaux guides Windows présentés ci-dessus seront annoncés à leur publication ; ils ne figurent pas encore dans ces téléchargements.</p>
+          <div className="mt-7 grid gap-4 md:grid-cols-3">{[
+            { title: 'Windows', text: 'Le programme d’assistance pour ordinateur. Ouvrez le fichier .exe téléchargé et suivez les instructions.', href: WINDOWS_URL, action: 'Télécharger pour Windows', icon: 'screen' as const },
+            { title: 'Android', text: 'L’application d’assistance pour téléphone Android. Le fichier APK provient du canal de téléchargement existant.', href: ANDROID_URL, action: 'Télécharger pour Android', icon: 'phone' as const },
+          ].map((item) => <article key={item.title} className="flex flex-col rounded-2xl bg-white p-5 text-slate-950"><Icon name={item.icon} className="h-9 w-9 text-[#cb2027]"/><h3 className="mt-3 text-xl font-extrabold">{item.title}</h3><p className="mt-2 flex-1 text-sm leading-6 text-slate-600">{item.text}</p><a href={item.href} className="ta-button-primary mt-5 gap-2"><Icon name="download" className="h-4 w-4"/>{item.action}</a></article>)}<article className="flex flex-col rounded-2xl border border-white/15 bg-white/5 p-5"><Icon name="support" className="h-9 w-9 text-red-300"/><h3 className="mt-3 text-xl font-extrabold">Technicien partenaire</h3><p className="mt-2 flex-1 text-sm leading-6 text-slate-300">Connectez-vous à votre espace existant pour suivre les demandes et intervenir avec l’accord du client.</p><Link to="/technicien" className="ta-button mt-5 border border-white/30 bg-white text-slate-950">Espace technicien</Link></article></div>
+        </div>
+      </section>
+      <section id="suivre" className="ta-container scroll-mt-24 py-12 sm:py-16">
+        <form onSubmit={(e) => { e.preventDefault(); if (digits.length === 9) navigate('/session?code=' + digits); }} className="rounded-[1.5rem] border border-slate-200 bg-white p-6 shadow-card sm:flex sm:items-end sm:gap-6">
+          <div className="min-w-0 sm:flex-1"><p className="ta-eyebrow">ESPACE CLIENT</p><h2 className="mt-2 text-2xl font-extrabold text-slate-950">Suivre ma demande</h2><p className="mt-2 text-sm leading-6 text-slate-600">Vous avez déjà un numéro d’aide ? Saisissez ses neuf chiffres pour accéder à la session existante.</p></div>
+          <div className="mt-4 flex min-w-0 gap-2 sm:mt-0"><input inputMode="numeric" autoComplete="off" placeholder="123 456 789" value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, '').slice(0, 11))} className="ta-input min-w-0 flex-1 text-center font-mono sm:w-44" aria-label="Votre numéro d’aide"/><button disabled={digits.length !== 9} className="ta-button-primary !w-auto shrink-0 disabled:opacity-50">Voir</button></div>
         </form>
       </section>
-
-      <section className="ta-container pb-4">
-        <h2 className="font-display text-2xl font-extrabold">Questions fréquentes</h2>
-        <div className="mt-5 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white">
-          {FAQ.map(([q, a]) => (
-            <details key={q} className="group p-5">
-              <summary className="cursor-pointer list-none font-bold text-slate-900 marker:hidden">{q}</summary>
-              <p className="mt-2 text-sm leading-6 text-slate-600">{a}</p>
-            </details>
-          ))}
-        </div>
-      </section>
+      <section className="ta-container pb-10"><h2 className="text-2xl font-extrabold text-slate-950">Questions fréquentes</h2><div className="mt-5 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white">{FAQ.map(([q,a]) => <details key={q} className="group p-5"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-bold text-slate-900 marker:hidden">{q}<span className="text-[#cb2027] group-open:rotate-45" aria-hidden="true">+</span></summary><p className="mt-3 text-sm leading-6 text-slate-600">{a}</p></details>)}</div></section>
     </div>
   );
 }
