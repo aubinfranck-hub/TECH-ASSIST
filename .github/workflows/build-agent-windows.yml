@@ -25,6 +25,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --workspace apps/agent --include-workspace-root
+      - name: Son Windows (collecte COM lecture seule et non-régression)
+        run: npm run test --workspace apps/agent -- src/__tests__/sound.test.ts src/__tests__/agent.test.ts src/__tests__/sound.pwsh.test.ts
       - name: Empaqueter en un seul fichier
         shell: bash
         run: npx --yes esbuild@0.24.0 apps/agent/src/cli.ts --bundle --platform=node --format=cjs --target=node22 --outfile=agent.cjs "--define:__AGENT_VERSION__=\"${AGENT_VERSION}\""
@@ -68,6 +70,16 @@ jobs:
           fs.writeFileSync('latest.json',JSON.stringify({version:process.env.AGENT_VERSION,files:{'tech-assist-agent.exe':{sha256:h('tech-assist-agent.exe')},'tech-assist-agent-console.exe':{sha256:h('tech-assist-agent-console.exe')}}},null,2));
           "
           cat latest.json
+      - name: Artefact de recette PR (jamais la release de production)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-son-recette-windows
+          path: |
+            tech-assist-agent.exe
+            tech-assist-agent-console.exe
+            latest.json
+          if-no-files-found: error
       - name: Publier
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2

@@ -23,6 +23,7 @@ describe('parseFacts', () => {
     const single = JSON.stringify({
       services: { name: 'Audiosrv', status: 'Running' },
       endpoints: { flow: 'Render', guid: SPEAKER_GUID, state: 2, name: 'Speaker' },
+      audioRead: true,
       volume: 0.5,
       muted: false,
       admin: false,
@@ -49,7 +50,8 @@ describe('parseFacts', () => {
   it('écarte un volume hors bornes ou d’un mauvais type', () => {
     expect(parseFacts('{"volume":3}').volume).toBeNull();
     expect(parseFacts('{"volume":"0.5"}').volume).toBeNull();
-    expect(parseFacts('{"volume":0}').volume).toBe(0);
+    expect(parseFacts('{"volume":0}').volume).toBeNull();
+    expect(parseFacts('{"audioRead":true,"volume":0,"muted":false}').volume).toBe(0);
   });
 
   it('écarte les périphériques dont l’identifiant n’est pas un GUID (aucune injection possible dans un script)', () => {
@@ -128,8 +130,38 @@ describe('diagnoseSound', () => {
     expect(diagnoseSound(facts({ volume: 0 })).problems).toEqual(['volume_low']);
   });
 
-  it('volume ou sourdine illisibles : pas de fausse alerte', () => {
-    expect(diagnoseSound(facts({ volume: null, muted: null })).healthy).toBe(true);
+  it('COM illisible : ne confond jamais inconnu avec silence ni état normal', () => {
+    const old = parseFacts(JSON.stringify({...healthyState(), audioRead: undefined, volume: 0, muted: false}));
+    const failed = parseFacts(JSON.stringify({...healthyState(), audioRead: false, volume: 0, muted: false}));
+    const partial = parseFacts(JSON.stringify({...healthyState(), audioRead: true, volume: 0.7, muted: null}));
+    for (const f of [old,failed,partial]) {
+      expect(f.volume).toBeNull(); expect(f.muted).toBeNull();
+      const d=diagnoseSound(f);
+      expect(d).toMatchObject({healthy:false,needsHuman:true,problems:['audio_controls_unknown'],actions:[]});
+    }
+  });
+
+  it('service inconnu ou transitoire ne signifie ni arrêté ni sain', () => {
+    for(const status of ['Unknown','StartPending','']) {
+      const d=diagnoseSound(facts({services:[{name:'Audiosrv',status},{name:'AudioEndpointBuilder',status:'Running'}]}));
+      expect(d).toMatchObject({healthy:false,needsHuman:true,problems:['audio_service_unknown'],actions:[]});
+    }
+  });
+
+  it('inventaire de sorties incomplet sans preuve de panne de pilote',()=>{
+    const d=diagnoseSound(facts({endpoints:[],renderRead:false}));
+    expect(d).toMatchObject({healthy:false,needsHuman:true,problems:['render_inventory_unknown'],actions:[]});
+  });
+
+  it('action COM acceptée sans effet ou relecture inconnue ne renvoie pas OK',async()=>{
+    const d=diagnoseSound(facts({volume:0.01,muted:true}));
+    for(const action of d.actions) {
+      const machine=new FakeMachine({...healthyState(),volume:0.01,muted:true},{noEffect:true});
+      expect(await action.run(machine)).toMatchObject({ok:false});
+    }
+    const action=d.actions.find(a=>a.id==='set_volume')!;
+    const machine=new FakeMachine({...healthyState(),volume:0.01,muted:true,audioRead:false});
+    expect(await action.run(machine)).toMatchObject({ok:false});
   });
 
   it('service audio arrêté : propose de le démarrer', () => {
@@ -222,6 +254,10 @@ describe('scripts PowerShell (contrôle de structure : pas de PowerShell dans ce
     expect(COLLECT_SCRIPT).not.toMatch(/Set-|Start-|Stop-|Remove-|New-Item|Restart-/);
     expect(COLLECT_SCRIPT).not.toContain('SetVisible');
     expect(COLLECT_SCRIPT).not.toContain('Mute = ');
+    expect(COLLECT_SCRIPT).toContain('BCDE0395-E52F-467C-8E3D-C4579291692E');
+    expect(COLLECT_SCRIPT).toContain('[PreserveSig] int GetMasterVolumeLevelScalar');
+    expect(COLLECT_SCRIPT).toContain('[TaAudio]::ReadState()');
+    expect(COLLECT_SCRIPT).not.toContain('SilentlyContinue');
   });
 
   it('chaque script d’action est bien formé', async () => {
