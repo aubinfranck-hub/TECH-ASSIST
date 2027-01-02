@@ -57,6 +57,7 @@ try {
     }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.locator('#services figure').first().scrollIntoViewIfNeeded();
+    assert.equal(await page.locator('header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)','Sticky header must be opaque');
     await page.screenshot({path:'site-captures/techassist-photos-'+label+'.png',animations:'disabled'});
     console.log('EDITORIAL_IMAGES_OK',label,3,'local WebP, 960x540');
     await page.screenshot({path:'site-captures/techassist-site-'+label+'.png',fullPage:true,animations:'disabled'});
