@@ -44,4 +44,15 @@ describe('local visual bridge HTTP, no paid provider',()=>{
   r=await post(body);expect(r.status).toBe(422);
  });
 
+ it('recipe mode pins exact context endpoint and never falls back to normal account or image route',async()=>{
+  const mock=vi.fn(async(_url:unknown,_init?:RequestInit)=>Response.json({kind:'clarify',targetId:null,text:'Quel menu ?',confidence:'low'}));
+  bridge=await startVisualBridge({recetteContext:true,token:()=> 'fixture-token',fetchImpl:mock as typeof fetch});
+  const body={requestId:randomUUID(),application:'techassist-fixture',question:'Comment examiner cette commande ?',controls:[{id:'a'.repeat(32),role:'button',label:'Étape 1 : Vérifier les commandes'}],reviewed:true,consent:true,provider:'deepseek'};
+  const headers={'Content-Type':'application/json','x-visual-local':bridge.secret};
+  expect((await fetch(bridge.url,{method:'POST',headers,body:JSON.stringify(b)})).status).toBe(403);
+  expect((await fetch(bridge.contextUrl,{method:'POST',headers,body:JSON.stringify(body)})).status).toBe(200);
+  expect(mock.mock.calls[0]![0]).toBe('http://127.0.0.1:18797/api/app/visual/context');
+  expect(mock.mock.calls[0]![1]?.headers).toMatchObject({Authorization:'Bearer fixture-token'});
+ });
+
 });
