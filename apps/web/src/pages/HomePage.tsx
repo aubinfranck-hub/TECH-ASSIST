@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ModeDemo } from '../components/ModeDemo.js';
 
 const RELEASES = 'https://github.com/aubinfranck-hub/TECH-ASSIST/releases/download';
 export const WINDOWS_URL = `${RELEASES}/agent-latest/tech-assist-agent.exe`;
@@ -12,11 +13,10 @@ const SERVICES = [
   { icon: 'screen', title: 'Guidage visuel écrit', text: 'Dans la version Windows en préparation, choisissez votre écran, vérifiez son aperçu puis autorisez, si nécessaire, une analyse contextuelle.', state: 'En recette Windows', color: 'red' },
 ] as const;
 
-const EDITORIAL = [
-  { src: '/img/techassist-assistance.webp', alt: 'Deux professionnels échangent devant un ordinateur portable dans un bureau lumineux.', title: 'Dépanner votre ordinateur', text: 'Un accompagnement pour comprendre le problème et reprendre votre travail.' },
-  { src: '/img/techassist-formation.webp', alt: 'Deux personnes examinent un tableau sur un ordinateur portable dans un espace de formation.', title: 'Apprendre vos logiciels', text: 'Des explications concrètes pour gagner en autonomie, étape par étape.' },
-  { src: '/img/techassist-mobile.webp', alt: 'Une personne utilise un téléphone dans un espace de travail moderne.', title: 'Retrouver votre assistance sur mobile', text: 'Suivez une session existante et utilisez les options disponibles sur votre navigateur.' },
-] as const;
+const MODE_PHOTOS = {
+  automated: { src: '/img/techassist-mobile.webp', alt: 'Une utilisatrice seule consulte son téléphone à côté de son ordinateur dans un bureau.', caption: 'L’assistance accessible depuis votre appareil. Visuel illustratif.' },
+  personalized: { src: '/img/techassist-assistance.webp', alt: 'Deux personnes échangent devant un ordinateur portable dans un bureau lumineux.', caption: 'Un technicien vous accompagne. Visuel illustratif.' },
+} as const;
 
 const APPS = [
   ['Ou', 'Outlook', 'Ajouter un compte · créer un dossier', '#2563eb'],
@@ -146,20 +146,30 @@ export function HomePage() {
         <div className="mt-8 grid gap-5 lg:grid-cols-2">
           <article id="automatisee" className="scroll-mt-24 overflow-hidden rounded-[1.5rem] border border-red-200 bg-white shadow-card">
             <div className="bg-[#fff3f3] p-6 sm:p-8"><span className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-white px-3 py-1 text-xs font-bold text-[#a31c21]"><Icon name="diagnostic" className="h-4 w-4"/> MODE 01 • LE LOGICIEL VOUS ACCOMPAGNE</span><h3 className="mt-4 text-2xl font-extrabold text-slate-950 sm:text-3xl">Assistance automatisée</h3><p className="mt-3 text-sm leading-6 text-slate-700">Le programme identifie les problèmes pris en charge, explique le diagnostic et propose une réponse ou un réglage adapté.</p></div>
+            <figure className="border-b border-slate-100 bg-white">
+              <img src={MODE_PHOTOS.automated.src} alt={MODE_PHOTOS.automated.alt} width={960} height={540} loading="lazy" decoding="async" className="aspect-video w-full object-cover" />
+              <figcaption className="px-4 py-2 text-xs text-slate-500">{MODE_PHOTOS.automated.caption}</figcaption>
+            </figure>
             <div className="p-6 sm:p-8"><ul className="space-y-3 text-sm leading-6 text-slate-700">
               {['Diagnostic local Windows : lecture des informations utiles, selon la compétence disponible.', 'Réponses écrites et formation guidée : avancez à votre rythme.', 'Corrections ciblées compatibles : avec l’accord prévu dans la session et les droits nécessaires. Le diagnostic seul ne modifie rien.', 'Relecture du résultat et passage possible à un technicien selon le parcours.'].map(item=><li key={item} className="flex gap-2"><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0 text-[#cb2027]"/>{item}</li>)}
               </ul>
-              <div className="mt-6 rounded-2xl border border-red-100 bg-[#fff5f5] p-4"><p className="text-xs font-extrabold uppercase tracking-wide text-[#a31c21]">Exemple concret • le son ne fonctionne plus</p><ol className="mt-3 space-y-2 text-sm leading-6 text-slate-700"><li>1. TechAssist vérifie les réglages audio lisibles.</li><li>2. Il peut proposer de désactiver la sourdine si elle est confirmée, avec accord.</li><li>3. Il relit le réglage ; vous confirmez si le son fonctionne. Sinon, vous demandez une aide humaine.</li></ol></div>
+              <ModeDemo mode="automated"/>
+              <p className="mt-5 text-xs font-extrabold uppercase tracking-wide text-slate-500">Accès à la version publiée</p>
               <a href={WINDOWS_URL} className="ta-button-primary mt-6 w-full gap-2"><Icon name="download" className="h-5 w-5"/> Télécharger Windows</a><a href="#telecharger" className="mt-3 block text-center text-xs font-bold text-[#a31c21] underline underline-offset-4">Android et autres options de téléchargement</a>
               <p className="mt-4 text-xs leading-5 text-slate-500">Version publiée : capacités selon appareil et offre. Le nouvel espace de guidage visuel et de formation Windows présenté sur ce site reste en préparation.</p>
             </div>
           </article>
           <article id="personnalisee" className="scroll-mt-24 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-card">
             <div className="bg-[#171b26] p-6 text-white sm:p-8"><span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-bold text-slate-100"><Icon name="support" className="h-4 w-4"/> MODE 02 • UN TECHNICIEN VOUS ACCOMPAGNE</span><h3 className="mt-4 text-2xl font-extrabold sm:text-3xl">Assistance personnalisée</h3><p className="mt-3 text-sm leading-6 text-slate-200">Un technicien humain prend en compte votre situation, échange avec vous et vous accompagne dans la résolution du problème.</p></div>
+            <figure className="border-b border-slate-100 bg-white">
+              <img src={MODE_PHOTOS.personalized.src} alt={MODE_PHOTOS.personalized.alt} width={960} height={540} loading="lazy" decoding="async" className="aspect-video w-full object-cover" />
+              <figcaption className="px-4 py-2 text-xs text-slate-500">{MODE_PHOTOS.personalized.caption}</figcaption>
+            </figure>
             <div className="p-6 sm:p-8"><ul className="space-y-3 text-sm leading-6 text-slate-700">
               {['Décrivez votre besoin dans l’application et demandez un technicien selon votre formule.', 'Suivez la demande grâce à votre numéro d’aide existant.', 'Échangez avec le technicien, qui peut proposer une intervention à distance lorsque votre appareil et le parcours le permettent.', 'Si le partage d’écran ou le contrôle à distance est disponible sur votre appareil, il nécessite votre accord. Vous pouvez arrêter la session.'].map(item=><li key={item} className="flex gap-2"><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0 text-slate-800"/>{item}</li>)}
               </ul>
-              <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs font-extrabold uppercase tracking-wide text-slate-700">Exemple concret • Outlook ne se synchronise plus</p><ol className="mt-3 space-y-2 text-sm leading-6 text-slate-700"><li>1. Vous décrivez le souci et demandez un technicien dans l'application.</li><li>2. Le technicien examine les informations que vous choisissez de communiquer et vous explique la suite.</li><li>3. Si une intervention à distance est nécessaire et compatible avec votre appareil, vous choisissez de l'autoriser ou non, puis vérifiez le résultat.</li></ol></div>
+              <ModeDemo mode="personalized"/>
+              <p className="mt-5 text-xs font-extrabold uppercase tracking-wide text-slate-500">Accès au service réel</p>
               <a href="#telecharger" className="ta-button mt-6 w-full gap-2 bg-slate-900 text-white hover:bg-slate-800"><Icon name="support" className="h-5 w-5"/> Démarrer une demande dans l’application</a><Link to="/session" className="mt-3 block text-center text-xs font-bold text-slate-800 underline underline-offset-4">J’ai déjà un numéro d’aide</Link>
               <p className="mt-4 text-xs leading-5 text-slate-500">La prise en charge humaine dépend de votre formule, de la disponibilité du technicien et des capacités de l’appareil. Ce bouton mène au téléchargement existant, pas à une réservation automatique.</p>
             </div>
@@ -171,15 +181,10 @@ export function HomePage() {
         <p className="ta-eyebrow">USAGES TRANSVERSAUX • LES DEUX MODES</p>
         <h2 className="mt-3 max-w-2xl text-3xl font-extrabold text-slate-950 sm:text-4xl">Dépannage, logiciels et formation</h2>
         <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{SERVICES.map((item) => <article key={item.title} className="ta-card flex min-w-0 flex-col p-5 sm:p-6"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fff0f0] text-[#cb2027]"><Icon name={item.icon}/></span><h3 className="mt-4 text-xl font-extrabold text-slate-950">{item.title}</h3><p className="mt-2 flex-1 text-sm leading-6 text-slate-600">{item.text}</p><p className="mt-5 border-t border-slate-100 pt-3 text-xs font-bold text-[#a31c21]">{item.state}</p></article>)}</div>
-        <div className="mt-10 flex items-end justify-between gap-4">
-          <div><p className="ta-eyebrow">UNE AIDE À VISAGE HUMAIN</p><h3 className="mt-2 text-2xl font-extrabold text-slate-950 sm:text-3xl">Votre quotidien, mieux accompagné</h3></div>
-        </div>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {EDITORIAL.map(item => <figure key={item.src} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
-            <img src={item.src} alt={item.alt} width={960} height={540} loading="lazy" decoding="async" className="aspect-video w-full object-cover" />
-            <figcaption className="p-5"><h4 className="text-lg font-extrabold text-slate-950">{item.title}</h4><p className="mt-2 text-sm leading-6 text-slate-600">{item.text}</p></figcaption>
-          </figure>)}
-        </div>
+        <figure className="mt-10 grid overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-card sm:grid-cols-2">
+          <img src="/img/techassist-formation.webp" alt="Deux personnes examinent un tableau sur un ordinateur portable dans un espace de formation." width={960} height={540} loading="lazy" decoding="async" className="aspect-video h-full w-full object-cover" />
+          <figcaption className="flex flex-col justify-center p-6 sm:p-8"><p className="ta-eyebrow">FORMATION ET AIDE LOGICIELLE</p><h3 className="mt-3 text-2xl font-extrabold text-slate-950">Apprendre vos logiciels, ensemble ou en autonomie.</h3><p className="mt-3 text-sm leading-6 text-slate-600">Des explications concrètes pour gagner en autonomie, étape par étape, avec TechAssist ou un technicien selon votre besoin.</p><a href="#applications" className="ta-button-secondary mt-5 self-start">Découvrir les applications</a></figcaption>
+        </figure>
         <p className="mt-4 text-xs text-slate-500">Visuels illustratifs générés pour TechAssist, non photographies de clients.</p>
       </section>
       <section id="applications" className="scroll-mt-24 border-y border-slate-200 bg-white">
