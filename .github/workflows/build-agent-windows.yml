@@ -67,13 +67,13 @@ jobs:
           code=0
           ./tech-assist-agent-console.exe --skill inconnu --no-elevate || code=$?
           test "$code" -eq 2
-      - name: Démarrage client normal sans UAC (GUI et console, hors ligne)
+      - name: Démarrage normal GUI et console, assistant local avant compte
         shell: pwsh
         run: |
           $env:TECH_ASSIST_NO_SHORTCUT='1'
           foreach ($exe in @('tech-assist-agent.exe','tech-assist-agent-console.exe')) {
             $out="startup-$exe.txt"; $err="startup-$exe.err"
-            $p=Start-Process -FilePath ".\$exe" -ArgumentList '--offline','--no-update' -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+            $p=Start-Process -FilePath ".\$exe" -ArgumentList '--no-update' -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
             try {
               $url=$null; $until=(Get-Date).AddSeconds(25)
               while ((Get-Date) -lt $until -and -not $p.HasExited) {
@@ -89,6 +89,11 @@ jobs:
               $limit=(Get-Date).AddSeconds(12)
               while ((Get-Date) -lt $limit -and -not (Select-String -Path $out -Pattern 'TECHASSIST_CHAT_CONNECTED' -Quiet)) { Start-Sleep -Milliseconds 300 }
               if (Select-String -Path $out -Pattern 'TECHASSIST_CHAT_CONNECTED' -Quiet) { Write-Output "CHAT_BROWSER_CONNECTED_CI $exe" } else { Write-Output "CHAT_BROWSER_VISIBILITY_NOT_CONFIRMED_CI $exe" }
+              $env:TA_CI_CHAT=$url
+              $gateCheck=@'
+(async()=>{const u=new URL(process.env.TA_CI_CHAT);u.pathname="/events";const signal=AbortSignal.timeout(8000);const r=await fetch(u,{signal});if(!r.ok)throw Error("SSE");const rd=r.body.getReader();const dec=new TextDecoder();let acc="";try{while(true){const x=await rd.read();if(x.done)throw Error("gate absent");acc+=dec.decode(x.value,{stream:true});const lines=acc.split("\n");acc=lines.pop();for(const line of lines){if(!line.startsWith("data: "))continue;const ev=JSON.parse(line.slice(6));if(ev.type==="ask"&&/email|adresse/i.test(ev.text))throw Error("email prématuré");if(ev.type==="choose"&&ev.options[0].includes("Assistance informatique")){console.log("CHAT_LOCAL_BEFORE_ACCOUNT_OK");return;}}}}finally{await rd.cancel().catch(()=>{});}})().catch(e=>{console.error(String(e));process.exitCode=1;});
+'@
+              try { node -e $gateCheck; if ($LASTEXITCODE -ne 0) { throw "Accueil local avant compte non confirmé" } } finally { Remove-Item Env:TA_CI_CHAT -ErrorAction SilentlyContinue }
               Write-Output "CHAT_NORMAL_HTTP_OK $exe"
             } finally {
               if (-not $p.HasExited) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
