@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { pool } from '../db/pool.js';
 import { requireAppInstall } from '../middleware/appAuth.js';
 import { logAudit } from '../utils/audit.js';
+import { askContext,contextInput,contextConfig } from '../assistant/visualContext.js';
 import { askVisual,visualInput,visualConfigs,VisualError } from '../assistant/visualGuide.js';
 
 const limiter=rateLimit({windowMs:60_000,limit:10,standardHeaders:true,legacyHeaders:false,skip:()=>process.env.NODE_ENV==='test'});
@@ -52,6 +53,27 @@ export function createVisualRouter(fetchImpl:typeof fetch=fetch){
       // Never log the input, provider response, raw exception or auth tokens.
       const err=e instanceof VisualError?e:new VisualError(503,'visual_unavailable');
       if(!res.headersSent&&!res.destroyed) return res.status(err.status).json({code:err.code});
+    }finally{res.off('close',closed);}
+  });
+  router.post('/app/visual/context',limiter,requireAppInstall,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    const input=contextInput(req.body);
+    if(!input)return res.status(400).json({code:'visual_context_or_consent_invalid'});
+    if(req.appInstall!.platform!=='windows')return res.status(403).json({code:'visual_windows_only'});
+    const config=contextConfig();
+    if(!config)return res.status(503).json({code:'visual_not_configured'});
+    const controller=new AbortController();
+    const closed=()=>{if(!res.writableEnded)controller.abort();};
+    res.once('close',closed);
+    try{
+      const sessionId=await reserve(req.appInstall!.id,input.requestId,1);
+      const result=await askContext(input,config,fetchImpl,controller.signal);
+      const still=await pool.query("SELECT 1 FROM sessions s JOIN orders o ON o.id=s.order_id WHERE s.id=$1 AND o.app_install_id=$2 AND s.status IN ('created','waiting_technician','active') AND (s.ends_at IS NULL OR s.ends_at>now())",[sessionId,req.appInstall!.id]);
+      if(!still.rowCount||controller.signal.aborted)return res.status(410).json({code:'visual_session_closed'});
+      return res.json(result);
+    }catch(e){
+      const err=e instanceof VisualError?e:new VisualError(503,'visual_unavailable');
+      if(!res.headersSent&&!res.destroyed)return res.status(err.status).json({code:err.code});
     }finally{res.off('close',closed);}
   });
   return router;
