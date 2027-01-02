@@ -134,7 +134,7 @@ describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
   process.env.VISUAL_CONTEXT_PILOT_INSTALL_IDS+=','+outsider.rows[0].id;
   expect((await call(other,b)).status).toBe(409);
   expect((await request(app).get('/api/app/visual/context/status').set(auth(other))).body.available).toBe(false);
-  for(const invalid of [{...b,reviewed:false},{...b,consent:false},{...b,title:'Private'},{...b,image:'aaaa'},{...b,controls:[{...b.controls[0],value:'private'}]},{...b,controls:[{...b.controls[0],label:'Envoyer'}]},{...b,controls:[{...b.controls[0],label:'mot de passe'}]},{...b,controls:[b.controls[0],b.controls[0]]},{...b,question:'mot de passe'}]){
+  for(const invalid of [{...b,reviewed:false},{...b,consent:false},{...b,title:'Private'},{...b,image:'aaaa'},{...b,controls:[{...b.controls[0],value:'private'}]},{...b,controls:[{...b.controls[0],label:'Envoyer'}]},{...b,controls:[{...b.controls[0],label:'Fermer'}]},{...b,controls:[{...b.controls[0],label:'mot de passe'}]},{...b,controls:[b.controls[0],b.controls[0]]},{...b,question:'mot de passe'}]){
    expect((await call(token,invalid)).status).toBe(400);
   }
   expect(mock).not.toHaveBeenCalled();
