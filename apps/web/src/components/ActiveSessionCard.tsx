@@ -47,7 +47,6 @@ export function RemoteAccess({ sessionId, controlGranted, android = false, platf
   }
   const [credentials, setCredentials] = useState<Credentials | null>(null);
   const [error, setError] = useState<string | null>(null);
-
   const [copied, setCopied] = useState<string | null>(null);
 
   useEffect(() => {
