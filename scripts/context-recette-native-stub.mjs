@@ -14,7 +14,7 @@ const server=createServer(async(req,res)=>{
  try{
   let n=0;const parts=[];for await(const c of req){n+=c.length;if(n>16000)return send(413,{code:'too_large'});parts.push(c);}
   const b=JSON.parse(Buffer.concat(parts).toString('utf8')),expected=remaining===2?first:second;
-  if(b.application!=='techassist-fixture'||b.question!=='Comment examiner cette commande ?'||b.provider!=='deepseek'||b.reviewed!==true||b.consent!==true||b.image||b.title||!Array.isArray(b.controls)||b.controls.some(c=>c.role!=='button'||![first,'Étape 1 : Vérifiée',second].includes(c.label)||!/^[0-9a-f]{32}$/.test(c.id)))return send(400,{code:'fixture_only'});
+  if(b.application!=='techassist-fixture'||b.question!==(remaining===2?'Comment vérifier les commandes de cette formation fictive ?':'Comment examiner le document fictif après vérification ?')||b.provider!=='deepseek'||b.reviewed!==true||b.consent!==true||b.image||b.title||!Array.isArray(b.controls)||b.controls.some(c=>c.role!=='button'||![first,'Étape 1 : Vérifiée',second].includes(c.label)||!/^[0-9a-f]{32}$/.test(c.id)))return send(400,{code:'fixture_only'});
   const target=b.controls.find(c=>c.label===expected);
   if(!target)return send(422,{code:'missing_target'});
   remaining--;return send(200,{kind:'target',targetId:target.id,text:'Commande fictive visible.',confidence:'high'});
