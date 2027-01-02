@@ -66,6 +66,7 @@ jobs:
           $p = Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-microphone','--visual-smoke' -Wait -PassThru -RedirectStandardOutput visual-out.txt -RedirectStandardError visual-err.txt
           Get-Content visual-out.txt, visual-err.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0 -or -not (Select-String -Path visual-out.txt -Pattern 'VISUAL_MICROPHONE_SMOKE_OK' -Quiet)) { throw "Recette visuelle non validée" }
+          if (-not (Test-Path techassist-visual-smoke.png)) { throw 'Capture du formulaire absente' }
           Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','start "" "%~dp0tech-assist-agent.exe" --visual-microphone'
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
       - name: Manifeste de mise à jour
@@ -87,6 +88,7 @@ jobs:
             tech-assist-agent-console.exe
             latest.json
             Ouvrir-Assistance-Visuelle.cmd
+            techassist-visual-smoke.png
           if-no-files-found: error
       - name: Publier
         if: github.event_name != 'pull_request'
