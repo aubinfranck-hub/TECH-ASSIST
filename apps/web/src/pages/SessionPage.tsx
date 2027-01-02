@@ -105,7 +105,8 @@ export function SessionPage() {
   useEffect(() => {
     const stopWhenHidden = () => { if (document.hidden) stopLocalSpeech(); };
     document.addEventListener('visibilitychange', stopWhenHidden);
-    return () => { document.removeEventListener('visibilitychange', stopWhenHidden); stopLocalSpeech(); };
+    window.addEventListener('pagehide', stopLocalSpeech);
+    return () => { document.removeEventListener('visibilitychange', stopWhenHidden); window.removeEventListener('pagehide', stopLocalSpeech); stopLocalSpeech(); };
   }, []);
   useEffect(() => { if (!session || !['created','waiting_technician','active'].includes(session.status)) stopLocalSpeech(); }, [session?.status]);
 
