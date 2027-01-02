@@ -541,6 +541,7 @@ export class ChatUi implements ConversationUi {
       for (const event of this.log) if (event.seq > last) this.write(res, event);
       if (this.closed) return void res.end();
       this.streams.add(res);
+      if(!this.windowEverConnected)console.log('TECHASSIST_CHAT_CONNECTED');
       this.windowEverConnected=true;
       if (this.windowTimer) {
         clearTimeout(this.windowTimer);
