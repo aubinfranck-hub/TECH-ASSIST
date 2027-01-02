@@ -70,6 +70,16 @@ jobs:
           fs.writeFileSync('latest.json',JSON.stringify({version:process.env.AGENT_VERSION,files:{'tech-assist-agent.exe':{sha256:h('tech-assist-agent.exe')},'tech-assist-agent-console.exe':{sha256:h('tech-assist-agent-console.exe')}}},null,2));
           "
           cat latest.json
+      - name: Artefact de recette PR (jamais la release de production)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-son-recette-windows
+          path: |
+            tech-assist-agent.exe
+            tech-assist-agent-console.exe
+            latest.json
+          if-no-files-found: error
       - name: Publier
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
