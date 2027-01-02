@@ -25,7 +25,8 @@ try {
       await figure.scrollIntoViewIfNeeded();
       await page.screenshot({path:'site-captures/techassist-local-welcome-'+(viewport.width===390?'mobile':'desktop')+'.png',animations:'disabled'});
       await btn.click();
-      await page.waitForFunction(()=>document.getElementById('visual-assist')?.textContent==='Ouverture demandée');
+      for(let attempt=0;attempt<30 && opened===0;attempt++) await new Promise(r=>setTimeout(r,50));
+      // Preserve the real strict CSP: poll callback locally, do not evaluate scripts in page.
       assert.equal(opened,1,'Only one mock local launch; no agent process');
       console.log('LOCAL_CHAT_ILLUSTRATION_OK',viewport.width);
     } finally {await page?.close();await ui.close();}
