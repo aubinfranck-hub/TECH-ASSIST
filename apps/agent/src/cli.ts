@@ -75,13 +75,14 @@ async function main() {
   // Isolated paid recipe, no production account, no updater. All three consent dialogs remain mandatory.
   if(flag('visual-excel-filter-recette')){
     if(!flag('confirm-excel-paid')){console.error('Autorisation recette requise.');process.exitCode=2;return;}
-    process.exitCode=await runVisualMicrophone(false,false,false,false,'Filtrer la colonne A sur « Sérum »',true);return;
+    const path=arg('excel-file');if(!path||path.length>260||!path.toLowerCase().endsWith('.csv')){console.error('Choisissez le CSV local autorisé.');process.exitCode=2;return;}
+    process.exitCode=await runVisualMicrophone(false,false,false,false,'Filtrer la colonne A sur « Sérum »',true,path);return;
   }
   // Explicit local Excel action: never opens a file or processes a model command; native confirmation required.
   if(flag('visual-excel-filter-local')){
     const q=arg('excel-filter-request');
     if(!q||q.length>200||q.startsWith('-')){console.error('Précisez une demande Excel explicite.');process.exitCode=2;return;}
-    process.exitCode=await runVisualMicrophone(false,false,false,false,q);return;
+    process.exitCode=await runVisualMicrophone(false,false,false,false,q,false,arg('excel-file'));return;
   }
   // Recette visuelle isolée : avant mise à jour, raccourcis, droits admin, réseau et compte.
   if (flag('visual-microphone') || flag('visual-assistance') || flag('visual-demo-fixture')) {
