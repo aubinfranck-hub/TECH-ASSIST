@@ -87,6 +87,8 @@ jobs:
           }
           foreach ($log in @('visual-out.txt','visual-gui-out.txt')) { if (-not (Select-String -Path $log -Pattern 'VISUAL_ILLUSTRATIONS_OK' -Quiet)) { throw 'Illustrations natives non confirmées' } }
           foreach ($art in @('outlook','word','excel','chrome')) { if (-not (Test-Path "techassist-visual-art-$art.png")) { throw "Illustration $art absente" } }
+          foreach ($log in @('visual-out.txt','visual-gui-out.txt')) { if (-not (Select-String -Path $log -Pattern 'VISUAL_REQUEST_SUBMIT_OK' -Quiet)) { throw 'Validation de la demande non confirmée' } }
+          foreach ($capture in @('validation-excel','resized')) { if (-not (Test-Path "techassist-visual-$capture.png")) { throw "Capture validation $capture absente" } }
           if (-not (Test-Path techassist-visual-applications.png)) { throw 'Capture applications absente' }
           Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-assistance','if errorlevel 1 pause'
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
@@ -115,6 +117,8 @@ jobs:
             techassist-visual-compact.png
             techassist-visual-applications.png
             techassist-visual-art-*.png
+            techassist-visual-validation-excel.png
+            techassist-visual-resized.png
           if-no-files-found: error
       - name: Captures natives légères (CI uniquement)
         uses: actions/upload-artifact@v4
