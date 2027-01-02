@@ -81,6 +81,7 @@ jobs:
           if (-not (Select-String -Path visual-out.txt -Pattern 'VISUAL_BRIDGE_MOCK_OK' -Quiet) -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_BRIDGE_MOCK_OK' -Quiet)) { throw 'Pont visuel mock non confirmé' }
           if (-not (Test-Path techassist-visual-contextuel.png)) { throw 'Capture du guidage contextuel simulé absente' }
           if (-not (Select-String -Path visual-out.txt -Pattern 'VISUAL_UTF8_BRANDING_OK' -Quiet) -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_UTF8_BRANDING_OK' -Quiet)) { throw 'UTF8 ou branding client non confirmé' }
+          if (-not (Test-Path techassist-visual-compact.png) -or -not (Select-String -Path visual-out.txt -Pattern 'VISUAL_DESIGN_OK' -Quiet) -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_DESIGN_OK' -Quiet)) { throw 'Panneau design/compact non confirmé' }
           Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-assistance','if errorlevel 1 pause'
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
       - name: Manifeste de mise à jour
@@ -105,6 +106,7 @@ jobs:
             techassist-visual-audio.png
             techassist-visual-disk.png
             techassist-visual-contextuel.png
+            techassist-visual-compact.png
           if-no-files-found: error
   publish:
     # Défense en profondeur : ni PR, ni push main, ni dispatch sur une autre branche.
