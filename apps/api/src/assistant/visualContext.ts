@@ -17,7 +17,7 @@ function safeText(x:unknown,max:number):x is string{return typeof x==='string'&&
 function safeLabel(x:unknown):x is string{
  if(!safeText(x,64))return false;
  // Never recommend controls likely to commit, disclose, authorize or change sensitive state.
- const n=normalized(x);return !/\b(send|envoyer|valider|confirmer|confirm|accept|accepter|autoriser|allow|payer|pay|login|connexion|connecter|sign in|sign out|deconnexion|enregistrer|save|publish|publier|export|partager|share|upload|televerser|download|telecharger|submit|cancel order|annuler la commande)\b/.test(n)
+ const n=normalized(x);return !/\b(send|envoyer|valider|confirmer|confirm|accept|accepter|autoriser|allow|payer|pay|login|connexion|connecter|sign in|sign out|deconnexion|enregistrer|save|publish|publier|export|partager|share|upload|televerser|download|telecharger|submit|cancel order|annuler la commande|fermer|close|quit|quitter|exit|cut|couper|paste|coller|overwrite|ecraser|print|imprimer|run|executer|demarrer|start|stop|arreter)\b/.test(n)
  && !/\.(pdf|docx?|xlsx?|pptx?|csv|txt|jpg|png|zip|exe)$/i.test(x);
 }
 export function contextInput(value:unknown):ContextInput|null{
@@ -61,7 +61,7 @@ export function parseContextReply(raw:unknown,input:ContextInput):ContextReply|n
  try{
   const o=JSON.parse(raw) as Record<string,unknown>;
   if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).sort().join(',')!=='confidence,kind,targetId,text'
-   ||!['target','clarify','stop'].includes(String(o.kind))||!['low','medium','high'].includes(String(o.confidence))||!safeText(o.text,180))return null;
+   ||!['target','clarify','stop'].includes(String(o.kind))||!['low','medium','high'].includes(String(o.confidence))||!safeText(o.text,180)||/\b(?:alt|ctrl|control|shift|windows)\s*\+|\b(?:f[1-9]|f1[0-2])\b/i.test(o.text))return null;
   if(o.kind==='target'){
    if(typeof o.targetId!=='string'||!input.controls.some(c=>c.id===o.targetId)||o.confidence==='low')return null;
   }else if(o.targetId!==null)return null;
