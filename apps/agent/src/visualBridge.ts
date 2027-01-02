@@ -65,7 +65,7 @@ export async function startVisualBridge(options:BridgeOptions={}){
    const parts:Uint8Array[]=[];let size=0;
    while(true){const b=await reader.read();if(b.done)break;size+=b.value.length;if(size>12_000){await reader.cancel();throw Error();}parts.push(b.value);}
    const result=JSON.parse(Buffer.concat(parts).toString('utf8'));
-   if(!response.ok)return send(response.status,{error:message[result.code]||(response.status===401?'Compte expiré. Dans le chat, choisissez Assistance informatique • se connecter. L'assistant local reste disponible.':'Analyse indisponible. Mode local disponible.')});
+   if(!response.ok)return send(response.status,{error:message[result.code]||(response.status===401?'Compte expiré. Dans le chat, choisissez Assistance informatique • se connecter. Le mode local reste disponible.':'Analyse indisponible. Mode local disponible.')});
    if(isStatus){
     if(!result||typeof result.available!=='boolean')return send(422,{error:'Disponibilité non confirmée.'});
     return send(200,result.available?{available:true,excelFilterAvailable:result.excelFilterAvailable===true}:{available:false,error:message[result.code]||'Guidage connecté indisponible. Mode local disponible.'});
