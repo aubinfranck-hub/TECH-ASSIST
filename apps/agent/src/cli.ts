@@ -72,6 +72,11 @@ async function main() {
     process.exit(2);
   }
 
+  // Isolated paid recipe, no production account, no updater. All three consent dialogs remain mandatory.
+  if(flag('visual-excel-filter-recette')){
+    if(!flag('confirm-excel-paid')){console.error('Autorisation recette requise.');process.exitCode=2;return;}
+    process.exitCode=await runVisualMicrophone(false,false,false,false,'Filtrer la colonne A sur « Sérum »',true);return;
+  }
   // Explicit local Excel action: never opens a file or processes a model command; native confirmation required.
   if(flag('visual-excel-filter-local')){
     const q=arg('excel-filter-request');
