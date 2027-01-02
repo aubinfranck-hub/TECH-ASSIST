@@ -26,7 +26,7 @@ export function Layout() {
           <Link to="/" aria-label="Tech Assist - Accueil" className="shrink-0"><Brand /></Link>
 
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Navigation principale">
-            <a href="/#services" className="ta-nav-link">Services</a>
+            <a href="/#modes" className="ta-nav-link">Deux modes d’assistance</a>
             <a href="/#applications" className="ta-nav-link">Applications</a>
             <a href="/#comment" className="ta-nav-link">Comment ça marche</a>
             <a href="/#suivre" className="ta-nav-link">Suivre ma demande</a>
@@ -40,7 +40,8 @@ export function Layout() {
             </summary>
             <nav className="absolute right-0 top-12 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-soft" aria-label="Navigation mobile" onClick={closeMenu}>
               <a href="/#telecharger" className="block rounded-xl px-4 py-3 font-semibold text-brand-700 hover:bg-brand-50">Télécharger</a>
-              <a href="/#services" className="block rounded-xl px-4 py-3 text-slate-700 hover:bg-slate-50">Services</a>
+              <a href="/#automatisee" className="block rounded-xl px-4 py-3 text-slate-700 hover:bg-slate-50">Assistance automatisée</a>
+              <a href="/#personnalisee" className="block rounded-xl px-4 py-3 text-slate-700 hover:bg-slate-50">Assistance personnalisée</a>
               <a href="/#applications" className="block rounded-xl px-4 py-3 text-slate-700 hover:bg-slate-50">Applications</a>
               <a href="/#comment" className="block rounded-xl px-4 py-3 text-slate-700 hover:bg-slate-50">Comment ça marche</a>
               <a href="/#suivre" className="block rounded-xl px-4 py-3 text-slate-700 hover:bg-slate-50">Suivre ma demande</a>
@@ -58,7 +59,7 @@ export function Layout() {
             <Brand dark />
             <p className="mt-4 max-w-md text-sm leading-6 text-slate-400">
               Assistance informatique à distance pour particuliers et PME en Côte d'Ivoire.
-              Diagnostic, aide aux logiciels, formation et sessions assistées. Les nouveaux parcours Windows sont en préparation.
+              Assistance automatisée et assistance personnalisée par un technicien. Dépannage, aide aux logiciels et formation. Les nouveaux parcours Windows sont en préparation.
             </p>
             <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-300">
               <span className="h-2 w-2 rounded-full bg-emerald-400" /> Assistance à distance
@@ -67,7 +68,8 @@ export function Layout() {
           <div>
             <p className="text-sm font-bold text-white">Tech Assist</p>
             <div className="mt-4 space-y-2.5 text-sm">
-              <a href="/#services" className="block transition hover:text-white">Services</a>
+              <a href="/#automatisee" className="block transition hover:text-white">Assistance automatisée</a>
+              <a href="/#personnalisee" className="block transition hover:text-white">Assistance personnalisée</a>
               <a href="/#applications" className="block transition hover:text-white">Aide aux applications</a>
               <a href="/#telecharger" className="block transition hover:text-white">Télécharger</a>
               <a href="/#suivre" className="block transition hover:text-white">Suivre ma demande</a>
