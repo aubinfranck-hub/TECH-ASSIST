@@ -12,13 +12,14 @@ import { actScript, captureScript, highlightScript, openScript, readScreen, SNAP
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 export function namePlanner(wanted: string): PilotPlanner {
-  let clicked = false;
   return {
-    async next({ window, elements }) {
-      if (clicked) return { action: 'done', say: 'Voilà.' };
+    async next({ window, elements, done }) {
+      if (done.length) {
+        if (done[done.length - 1]!.startsWith('échec')) return { action: 'giveup', say: 'Le clic a échoué. Vérifiez que l’élément est toujours visible.' };
+        return { action: 'done', say: 'Étape terminée.' };
+      }
       const found = elements.find((e) => fold(e.name) === fold(wanted)) ?? elements.find((e) => fold(e.name).includes(fold(wanted)));
       if (!found) return { action: 'giveup', say: `Je ne trouve pas « ${wanted} » dans « ${window} ». Je vois : ${elements.slice(0, 15).map((e) => e.name).join(' | ') || 'aucun bouton'}` };
-      clicked = true;
       return { action: 'click', element: found.id, say: `Voici « ${found.name} ».` };
     },
   };
@@ -26,20 +27,20 @@ export function namePlanner(wanted: string): PilotPlanner {
 
 export async function runEssai(runner: CommandRunner): Promise<void> {
   const ui = new BarUi();
-  ui.info('Essai Tech Assist (sans IA). Écrivez « montre-moi les formules Excel » ou « montre-moi AutoCAD ». Vous pouvez aussi écrire le nom d’un bouton visible.');
+  ui.info('Essai local sans IA. Écrivez « montre-moi les formules Excel » ou « montre-moi AutoCAD ». Vous pouvez aussi écrire le nom d’un élément visible à l’écran.');
   for (;;) {
     const wanted = await ui.ask('Que voulez-vous faire ?');
     if (wanted === null) break;
     const lesson = lessonFor(wanted);
     if (lesson) {
       const outcome = await runPilot(wanted, 'teach', { runner, ui, planner: lesson });
-      ui.info(`Résultat : ${outcome}`);
+      if (outcome === 'stopped') ui.info('Leçon arrêtée.');
       continue;
     }
-    const pick = await ui.choose('Que dois-je faire ?', ['Montrez-moi', 'Cliquez pour moi']);
+    const pick = await ui.choose('Préférez-vous cliquer vous-même ou confier le clic à TechAssist ?', ['Montrez-moi', 'Cliquez pour moi']);
     if (pick === null) continue;
     const result = await runPilot(wanted, pick === 0 ? 'show' : 'do', { runner, ui, planner: namePlanner(wanted) });
-    ui.info(`Résultat : ${result}`);
+    if (result === 'stopped') ui.info('Essai arrêté.');
   }
   ui.close();
 }

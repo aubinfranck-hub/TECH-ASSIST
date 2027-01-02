@@ -4,7 +4,7 @@
  */
 import type { CommandRunner, ConversationUi } from '../types.js';
 import { cadCommandScript, excelCellScript, isSafeAppName, isSafeCadCommand, isSafeCellValue, openAppScript } from './office.js';
-import { actScript, captureScript, highlightScript, keyScript, openScript, readScreen, scrollScript, type ScreenElement, type Snapshot } from './screen.js';
+import { actScript, captureScript, highlightScript, keyScript, OPEN_TARGETS, openScript, readScreen, scrollScript, type ScreenElement, type Snapshot } from './screen.js';
 
 /** show : le client clique ; do : l'agent fait ; teach : l'agent fait en expliquant, le client avance. */
 export type PilotMode = 'show' | 'do' | 'teach';
@@ -96,6 +96,7 @@ export async function runPilot(goal: string, mode: PilotMode, { runner, ui, plan
       step = await planner.next({ goal, window: '', elements: [], done });
     } else {
     const read = await readScreen(runner);
+    if (stopped()) return 'stopped';
     if (!read) {
       ui.info("Je n'arrive pas à lire la fenêtre ouverte.");
       return 'failed';
@@ -112,13 +113,14 @@ export async function runPilot(goal: string, mode: PilotMode, { runner, ui, plan
       const data = shot?.exitCode === 0 ? shot.stdout.trim() : '';
       if (data.startsWith('/9j/') && data.length <= 800_000) image = data;
     }
+    if (stopped()) return 'stopped';
     step = await planner.next({ mode, goal: mask(goal).slice(0, 300), window: mask(screen.title).slice(0, 120), elements: describeElements(screen), done: done.slice(-20), ...(image ? { image } : {}) });
     }
+    if (stopped()) return 'stopped';
     if (!step) {
       ui.info("L'assistant en ligne ne répond pas.");
       return 'failed';
     }
-    if (stopped()) return 'stopped';
     ui.info(step.say);
     if (step.action === 'done' || (step.action === 'answer' && !teaching)) return 'done';
     if (step.action === 'giveup') return 'failed';
@@ -149,11 +151,16 @@ export async function runPilot(goal: string, mode: PilotMode, { runner, ui, plan
 
     if (step.action === 'open') {
       const app = step.target === 'app' ? (step.text ?? '') : null;
-      const script = app === null ? openScript(step.target ?? '') : isSafeAppName(app) ? openAppScript(app) : null;
-      const res = script ? await runner.runPowerShell(script, { timeoutMs: 40_000 }).catch(() => null) : null;
-      if (!res || res.exitCode !== 0 || res.stdout.includes('MISSING')) {
-        ui.info("Je n'ai pas pu ouvrir cette fenêtre.");
-        return 'failed';
+      if (app === null ? !step.target || !Object.hasOwn(OPEN_TARGETS, step.target) : !isSafeAppName(app)) return 'failed';
+      if (mode === 'show') {
+        const pick = await ui.choose('Ouvrez la fenêtre indiquée, puis confirmez ici.', ['La fenêtre est ouverte', 'Arrêter']);
+        if (pick !== 0 || stopped()) return 'stopped';
+      } else {
+        const res = await runner.runPowerShell(app === null ? openScript(step.target!) : openAppScript(app), { timeoutMs: 40_000 }).catch(() => null);
+        if (!res || res.exitCode !== 0 || res.stdout.includes('MISSING')) {
+          ui.info("Je n'ai pas pu ouvrir cette fenêtre.");
+          return 'failed';
+        }
       }
       done.push(`ouvert : ${app ?? step.target}`);
       if (teaching && !(await goOn(ui))) return 'stopped';
@@ -169,7 +176,7 @@ export async function runPilot(goal: string, mode: PilotMode, { runner, ui, plan
         // « Entrée » peut valider une suppression ou un envoi : le client confirme.
         if (step.key === 'enter' && !/^(excel|acad|acadlt|winword|notepad)$/i.test(screen.process)) {
           const pick = await ui.choose('Je vais appuyer sur Entrée pour valider. Je le fais ?', ['Oui', 'Non, arrêtez']);
-          if (pick !== 0) return 'stopped';
+          if (pick !== 0 || stopped()) return 'stopped';
         }
         const script = step.action === 'scroll' ? scrollScript(screen.hwnd, step.direction === 'up' ? 'up' : 'down') : keyScript(screen.hwnd, step.key ?? '');
         const res = await runner.runPowerShell(script, { timeoutMs: 30_000 }).catch(() => null);
@@ -186,6 +193,7 @@ export async function runPilot(goal: string, mode: PilotMode, { runner, ui, plan
     if (mode === 'show') {
       const message = step.action === 'type' ? `${step.say}\nÀ saisir : ${step.text}` : step.say;
       const res = await runner.runPowerShell(highlightScript(screen.hwnd, element, message), { timeoutMs: 60_000 }).catch(() => null);
+      if (stopped()) return 'stopped';
       if (!res || res.exitCode !== 0) {
         ui.info("Je n'ai pas pu encadrer le bouton à l'écran.");
         return 'failed';
@@ -199,12 +207,17 @@ export async function runPilot(goal: string, mode: PilotMode, { runner, ui, plan
     } else {
       if (DANGEROUS.test(element.name)) {
         const pick = await ui.choose(`L'étape suivante est « ${element.name} », qui peut modifier ou supprimer quelque chose. Je le fais ?`, ['Oui', 'Non, arrêtez']);
-        if (pick !== 0) return 'stopped';
+        if (pick !== 0 || stopped()) return 'stopped';
       }
       // Le client voit ce qui va être fait, et peut l'arrêter avec Échap.
       const preview = await runner.runPowerShell(highlightScript(screen.hwnd, element, `${step.say}\n(Échap pour arrêter)`, teaching ? 4 : 2), { timeoutMs: 20_000 }).catch(() => null);
-      if (preview?.stdout.includes('STOP')) return 'stopped';
-      if (preview?.stdout.includes('CLICKED') && step.action === 'click') {
+      const signal = preview?.stdout.trim();
+      if (stopped() || signal === 'STOP') return 'stopped';
+      if (preview?.exitCode !== 0 || (signal !== 'TIMEOUT' && signal !== 'CLICKED')) {
+        ui.info("L’aperçu de cette étape a échoué. Vous pouvez réessayer.");
+        return 'failed';
+      }
+      if (signal === 'CLICKED' && step.action === 'click') {
         done.push(`cliqué « ${mask(element.name)} »`);
         if (teaching && !(await goOn(ui))) return 'stopped';
         continue;

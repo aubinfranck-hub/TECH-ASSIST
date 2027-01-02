@@ -18,6 +18,12 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --workspace apps/agent --include-workspace-root
+      - name: Vérifier le pilote et ses protections
+        working-directory: apps/agent
+        shell: bash
+        run: |
+          npm run build
+          npm test -- src/__tests__/pilot.test.ts
       - name: Fabriquer le programme d'essai
         shell: bash
         run: |
@@ -28,6 +34,9 @@ jobs:
           node -e "require('fs').copyFileSync(process.execPath,'essai/tech-assist-essai.exe')"
           npx --yes postject@1.0.0-alpha.6 essai/tech-assist-essai.exe NODE_SEA_BLOB sea.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
           printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" /min tech-assist-essai.exe --essai-pilote\r\n' > essai/LANCER.cmd
+      - name: Utiliser la barre comme un client
+        shell: pwsh
+        run: ./apps/agent/scripts/essai-barre.ps1 ./essai/tech-assist-essai.exe
       - name: Essai automatique sur ce Windows
         shell: pwsh
         run: .\essai\tech-assist-essai.exe --essai-smoke
