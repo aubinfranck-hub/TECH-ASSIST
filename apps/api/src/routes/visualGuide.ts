@@ -24,6 +24,11 @@ async function reserve(installId:string,requestId:string,attempts:number){
       "SELECT coalesce(sum((details->>'attempts')::int) FILTER (WHERE session_id=$1),0)::int AS session, coalesce(sum((details->>'attempts')::int) FILTER (WHERE actor_id=$2 AND created_at>now()-interval '15 minutes'),0)::int AS recent, coalesce(sum((details->>'attempts')::int) FILTER (WHERE created_at>now()-interval '1 day'),0)::int AS daily FROM audit_logs WHERE action='agent.visual.reserved'",
       [session.id,installId]);
     const n=limits.rows[0];
+    if(process.env.CONTEXT_RECETTE_MODE==='1'){
+      if(installId!=='00000000-0000-4000-8000-000000018797')throw new VisualError(403,'visual_recette_install_only');
+      const all=await db.query("SELECT coalesce(sum((details->>'attempts')::int),0)::int AS attempts FROM audit_logs WHERE action='agent.visual.reserved'");
+      if(attempts!==1||all.rows[0].attempts+attempts>2)throw new VisualError(429,'visual_budget');
+    }
     if(n.session+attempts>10||n.recent+attempts>5||n.daily+attempts>100)throw new VisualError(429,'visual_budget');
     await logAudit(db,{actorType:'client',actorId:installId,sessionId:session.id,orderId:session.order_id,action:'agent.visual.reserved',details:{requestId,attempts}});
     await db.query('COMMIT');
@@ -60,6 +65,10 @@ export function createVisualRouter(fetchImpl:typeof fetch=fetch){
     const input=contextInput(req.body);
     if(!input)return res.status(400).json({code:'visual_context_or_consent_invalid'});
     if(req.appInstall!.platform!=='windows')return res.status(403).json({code:'visual_windows_only'});
+    if(process.env.CONTEXT_RECETTE_MODE==='1'){
+      const labels=['Étape 1 : Vérifier les commandes','Étape 1 : Vérifiée','Étape 2 : Examiner le document fictif'];
+      if(input.application!=='techassist-fixture'||input.question!=='Comment examiner cette commande ?'||input.controls.some(c=>c.role!=='button'||!labels.includes(c.label))||input.previous&&(input.previous.label!==labels[0]||input.previous.state!=='not_visible'))return res.status(400).json({code:'visual_recette_fixture_only'});
+    }
     const config=contextConfig();
     if(!config)return res.status(503).json({code:'visual_not_configured'});
     const controller=new AbortController();
