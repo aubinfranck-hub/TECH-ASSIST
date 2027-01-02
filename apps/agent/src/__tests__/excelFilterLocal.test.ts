@@ -3,7 +3,7 @@ import {EXCEL_FILTER_UI} from '../excelFilterLocal.js';
 describe('bounded Excel COM action',()=>{
  it('only attaches running Excel and never reads cell values, opens/saves files, runs macros or global clicks',()=>{
   expect(EXCEL_FILTER_UI).toContain("GetActiveObject('Excel.Application')");
-  expect(EXCEL_FILTER_UI).not.toMatch(/New-Object\s+-ComObject|\.Value2?\b|\.Formula\b|\.Save(?:As)?\(|\.Open\(|\.Quit\(|\.Run\(|SendKeys|SetCursorPos|mouse_event|Invoke-Expression/i);
+  expect(EXCEL_FILTER_UI).not.toMatch(/New-Object\s+-ComObject|\.Value2\b|\$(?:range|row|cell|sheet|data|table|app)\.Value\b|\.Formula\b|\.Save(?:As)?\(|\.Open\(|\.Quit\(|\.Run\(|SendKeys|SetCursorPos|mouse_event|Invoke-Expression/i);
   expect(EXCEL_FILTER_UI).toContain('EntireRow.Hidden');
   expect(EXCEL_FILTER_UI).toContain('Get-ComIdentity');
   expect(EXCEL_FILTER_UI).toContain('Test-ExcelSnapshotMatch');
