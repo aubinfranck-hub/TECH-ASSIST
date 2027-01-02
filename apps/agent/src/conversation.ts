@@ -103,6 +103,19 @@ export async function converse(deps: ConversationDeps): Promise<ConversationResu
   const outcomes: Outcome[] = [];
   let turns = 0;
   let handedOver = false;
+  let relaunched=false;
+  let adminOffered=false;
+  let missingAdmin='';
+  const noteAdmin=(title:string)=>{missingAdmin ||= title};
+  const offerAdminAfterAction=async()=>{
+    if(!missingAdmin||adminOffered||handedOver||!deps.autonomous||deps.scope==='diagnostic')return;
+    const action=missingAdmin;missingAdmin='';adminOffered=true;
+    if(!deps.requestAdmin){ui.info('Cette opération exige des droits administrateur. Pour garder votre assistance ouverte, un technicien peut prendre le relais.');return;}
+    if(await deps.ui.confirmFixed('« '+action+' » exige des droits administrateur. Relancer TechAssist avec la demande Windows ? La réparation ne sera pas exécutée automatiquement.')){
+      if(await deps.requestAdmin()){relaunched=true;return;}
+      ui.info('Droits non accordés. TechAssist continue sans élévation.');
+    }
+  };
   let privacyNoted = false;
   let lastMessage = '';
 
@@ -135,17 +148,6 @@ export async function converse(deps: ConversationDeps): Promise<ConversationResu
   };
 
   ui.info(GREETING);
-  if (deps.autonomous && deps.isAdmin === false) {
-    ui.info(NO_ADMIN_TEXT);
-    if (deps.requestAdmin) {
-      const pick = await ui.choose("Que voulez-vous faire ?", ['Continuer sans (je fais ce que je peux)', "J'ai le mot de passe administrateur"]);
-      if (pick === 1) {
-        ui.info("Windows va vous demander l'identifiant et le mot de passe de l'administrateur. Une nouvelle fenêtre s'ouvre ensuite : je continue là-bas.");
-        if (await deps.requestAdmin()) return { relaunched: true, turns: 0, handedOver: false, outcomes: [] };
-        ui.info("Les droits n'ont pas été accordés : je continue sans.");
-      }
-    }
-  }
   // Accord unique : sauf forfait « diagnostic » (rien n'est modifié), le client autorise une fois pour toute la session.
   if (deps.autonomous && deps.scope !== 'diagnostic') {
     ui.info(CONSENT_TEXT);
@@ -158,7 +160,7 @@ export async function converse(deps: ConversationDeps): Promise<ConversationResu
     }
   }
   let first = true;
-  while (!handedOver) {
+  while (!handedOver && !relaunched) {
     const text = await ui.ask(first ? 'Que puis-je faire pour vous ?' : 'Autre chose ? (écrivez « non » pour terminer)');
     if (text === null || (!first && GOODBYE.test(text))) break;
     const message = text.trim();
@@ -188,7 +190,7 @@ export async function converse(deps: ConversationDeps): Promise<ConversationResu
       if (intents.every((i) => i.kind === 'skill')) {
         for (const i of intents.slice(0, 3)) {
           const sk = resolve((i as { skillId: string }).skillId);
-          if (sk && !handedOver) outcomes.push(await runAndNote(sk));
+          if (sk && !handedOver && !relaunched) outcomes.push(await runAndNote(sk));
         }
         continue;
       }
@@ -249,6 +251,7 @@ export async function converse(deps: ConversationDeps): Promise<ConversationResu
     }
   }
 
+  if(relaunched)return {turns,handedOver:false,relaunched:true,outcomes};
   if (ui.wasHandedOff?.()) handedOver = true;
   ui.progress?.(4);
   if (!handedOver) ui.info('Merci. N\'hésitez pas à me redemander de l\'aide à tout moment.');
@@ -308,10 +311,11 @@ export async function converse(deps: ConversationDeps): Promise<ConversationResu
   }
 
   async function runAndNote(skill: Skill): Promise<Outcome> {
-    const outcome = await runSkill(skill, { runner, ui, reporter, machine: deps.machine, readOnly: deps.scope === 'diagnostic', friendly: deps.autonomous, isAdmin: deps.isAdmin, ...(deps.assistant ? { consult } : {}) });
+    const outcome = await runSkill(skill, { runner, ui, reporter, machine: deps.machine, readOnly: deps.scope === 'diagnostic', friendly: deps.autonomous, isAdmin: deps.isAdmin, onAdminRequired:noteAdmin, ...(deps.assistant ? { consult } : {}) });
     // Si le serveur n'a pas enregistré la demande, la conversation continue : le client peut réessayer ou utiliser le bouton.
     if (outcome.status === 'escalated' && outcome.recorded) handedOver = true;
     else if (outcome.status === 'fixed') ui.info('Parfait, c\'est réglé.');
+    await offerAdminAfterAction();
     return outcome;
   }
 
@@ -417,11 +421,12 @@ export async function converse(deps: ConversationDeps): Promise<ConversationResu
       ui.info("L'analyse et la réparation complète du PC ne sont pas comprises dans cette assistance. Décrivez un problème précis (Internet, imprimante, Outlook, lenteur…).");
       return;
     }
-    const out = await repairMyPc({ runner, ui, reporter, machine: deps.machine, friendly: deps.autonomous, isAdmin: deps.isAdmin });
+    const out = await repairMyPc({ runner, ui, reporter, machine: deps.machine, friendly: deps.autonomous, isAdmin: deps.isAdmin, onAdminRequired:noteAdmin });
     if (out.status === 'repaired' || out.status === 'partial') {
       if (out.escalated) handedOver = true;
       else if (out.status === 'repaired' && out.reboot !== 'accepted') ui.info("Parfait, votre ordinateur est en bon état.");
     }
+    await offerAdminAfterAction();
   }
 
   /** Demande une valeur au client, valide sa forme, et la redemande une fois si elle est refusée. */

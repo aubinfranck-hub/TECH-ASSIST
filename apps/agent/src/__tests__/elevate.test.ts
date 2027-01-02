@@ -34,19 +34,20 @@ describe('compte administrateur ou standard', () => {
     const out = await converse({ runner: new ScriptedRunner([]), ui, reporter: new Recorder(), autonomous: true, isAdmin: false, requestAdmin: async () => { asked += 1; return true; } });
     expect(asked).toBe(0);
     expect(out.relaunched).toBeUndefined();
-    expect(ui.choices[0]!.options[0]).toMatch(/Continuer sans/);
+    expect(ui.prompts[0]).toBe('Que puis-je faire pour vous ?');
   });
 
-  it("s'il a le mot de passe, l'agent se relance avec les droits et cède la place", async () => {
-    const ui = new ScriptedConversation({ picks: [1] });
-    const out = await converse({ runner: new ScriptedRunner([]), ui, reporter: new Recorder(), autonomous: true, isAdmin: false, requestAdmin: async () => true });
-    expect(out).toEqual({ relaunched: true, turns: 0, handedOver: false, outcomes: [] });
+  it("ne relance pas au démarrage même si l'appelant pourrait accorder les droits", async () => {
+    let called=0;
+    const ui=new ScriptedConversation({picks:[1]});
+    const out=await converse({runner:new ScriptedRunner([]),ui,reporter:new Recorder(),autonomous:true,isAdmin:false,requestAdmin:async()=>{called++;return true;}});
+    expect(called).toBe(0);expect(out.relaunched).toBeUndefined();
   });
-
-  it('si Windows refuse, la conversation continue sans droits', async () => {
-    const ui = new ScriptedConversation({ picks: [1] });
-    const out = await converse({ runner: new ScriptedRunner([]), ui, reporter: new Recorder(), autonomous: true, isAdmin: false, requestAdmin: async () => false });
-    expect(out.relaunched).toBeUndefined();
-    expect(ui.said).toContain('continue sans');
+  it('si Windows refuse après une demande admin réelle, continue sans droits', async()=>{
+    let called=0,ran=false;
+    const ui=new ScriptedConversation({asks:['plus de son',null],picks:[1],confirms:[true]});
+    const skill={id:'sound',title:'Son',verifyQuestion:'Ça va ?',diagnose:async()=>({summary:'Service arrêté',problems:['svc'],advice:[],healthy:false,needsHuman:false,actions:[{id:'svc',title:'Service audio',explanation:'Test',requiresAdmin:true,verified:true,run:async()=>{ran=true;return {ok:true,message:'OK'}}}]})};
+    const out=await converse({runner:new ScriptedRunner([]),ui,reporter:new Recorder(),autonomous:true,isAdmin:false,resolve:()=>skill,requestAdmin:async()=>{called++;return false;}});
+    expect(called).toBe(1);expect(ran).toBe(false);expect(out.relaunched).toBeUndefined();expect(ui.said).toContain('continue sans');
   });
 });

@@ -128,7 +128,7 @@ export class ChatUi implements ConversationUi {
   /** Appelé quand le client demande un technicien. */
   onHandoff?: () => void;
   /** Local explicit user gesture, fixed visual assistant only. */
-  onVisual?: () => boolean;
+  onVisual?: (question?: string) => boolean;
   /** Appelé à chaque changement de l'état des tâches (sert à tenir le technicien au courant). */
   onTasks?: (snapshot: { items: TaskView[]; complete: boolean }) => void;
 
@@ -139,6 +139,7 @@ export class ChatUi implements ConversationUi {
   private tasksComplete = false;
   private readonly pending = new Map<string, Pending>();
   private readonly streams = new Set<ServerResponse>();
+  private windowEverConnected=false;
   private readonly token = randomBytes(24).toString('hex');
   private server!: Server;
   private port = 0;
@@ -273,6 +274,8 @@ export class ChatUi implements ConversationUi {
     if (this.closed) return;
     this.push({ type: 'results', view });
   }
+
+  hasConnectedWindow():boolean { return this.windowEverConnected || this.closed || this.abandoned; }
 
   wasHandedOff(): boolean {
     return this.handoff;
@@ -538,6 +541,8 @@ export class ChatUi implements ConversationUi {
       for (const event of this.log) if (event.seq > last) this.write(res, event);
       if (this.closed) return void res.end();
       this.streams.add(res);
+      if(!this.windowEverConnected)console.log('TECHASSIST_CHAT_CONNECTED');
+      this.windowEverConnected=true;
       if (this.windowTimer) {
         clearTimeout(this.windowTimer);
         this.windowTimer = null;
@@ -575,8 +580,11 @@ export class ChatUi implements ConversationUi {
           if (this.closed || this.abandoned || this.handoff || !this.onVisual) return void res.writeHead(409).end();
           try {
             const parsed=JSON.parse(body) as Record<string,unknown>;
-            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length) return void res.writeHead(400).end();
-            return void res.writeHead(this.onVisual() ? 202 : 503).end();
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return void res.writeHead(400).end();
+            const keys=Object.keys(parsed).sort().join(',');
+            if(!keys)return void res.writeHead(this.onVisual() ? 202 : 503).end();
+            if(keys!=='mode,question'||parsed.mode!=='excel'||typeof parsed.question!=='string'||!parsed.question.trim()||parsed.question.length>200||parsed.question.startsWith('-')||/[\x00-\x1f\x7f]/.test(parsed.question))return void res.writeHead(400).end();
+            return void res.writeHead(this.onVisual(parsed.question.trim()) ? 202 : 503).end();
           } catch { return void res.writeHead(400).end(); }
         }
         if (url.pathname === '/handoff') {
@@ -668,7 +676,7 @@ body { margin:0; font:16px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,sans-s
 .helpcode strong { font-size:24px; font-weight:900; letter-spacing:.14em; font-variant-numeric:tabular-nums; color:#0f172a; }
 #handoff { display:inline-flex; align-items:center; gap:8px; background:transparent; color:var(--ink); border:1px solid var(--line); border-radius:999px; padding:9px 16px; font:inherit; font-size:.88rem; font-weight:600; cursor:pointer; white-space:nowrap; transition:border-color .15s,color .15s; }
 #visual-assist { background:var(--brand); color:white; border:1px solid var(--brand); border-radius:999px; padding:9px 14px; font:inherit; font-size:.88rem; font-weight:700; cursor:pointer; white-space:nowrap; }
-#visual-assist:disabled { background:#e2e8f0; color:#475569; border-color:#e2e8f0; }
+#excel-action { margin:8px 16px; padding:10px 12px; border:1px solid #e2e8f0; border-radius:12px; background:white; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }\n#excel-action label { font-weight:700; color:var(--brand-dark); }\n#excel-question { flex:1 1 210px; min-width:0; border:1px solid #cbd5e1; border-radius:8px; padding:9px; font:inherit; }\n#excel-run { background:var(--brand); border:0; border-radius:8px; padding:9px 12px; color:white; font:inherit; font-weight:700; cursor:pointer; }\n#excel-status { flex-basis:100%; font-size:.83rem; color:#475569; }\n#visual-assist:disabled { background:#e2e8f0; color:#475569; border-color:#e2e8f0; }
 #handoff:hover { border-color:var(--brand); color:var(--brand); }
 #handoff .ic { width:18px; height:18px; }
 
@@ -883,7 +891,7 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
 <header class="top">
 <div class="brand">
 <svg class="brand-mark" viewBox="0 0 120 120" aria-hidden="true"><rect x="4" y="4" width="112" height="112" rx="28" fill="#dc2626"/><text x="60" y="79" text-anchor="middle" fill="#fff" font-family="Arial,Helvetica,sans-serif" font-size="58" font-weight="900" letter-spacing="-5">TA</text></svg>
-<div><div class="wordmark">Tech<b>Assist</b></div><div class="tag">Un produit NTIC STRATEGY • Assistance informatique</div></div>
+<div><div class="wordmark">Tech<b>Assist</b></div><div class="tag">Un produit NTIC STRATEGY • Assistance informatique</div><div id="version-top" class="tag" aria-live="polite">Démarrage…</div></div>
 </div>
 <div class="grow"></div>
 <div class="helpcode" id="helpcode" hidden><span>Votre numéro d'aide</span><strong id="helpcodeval"></strong></div>
@@ -909,6 +917,7 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
 <div class="step"><div class="dot"><span class="n">2</span><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></div><div class="t">Votre demande</div><div class="s">Le problème à régler</div></div>
 <div class="step"><div class="dot"><span class="n">3</span><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></div><div class="t">Intervention</div><div class="s">Analyse et correction</div></div>
 </nav>
+<div id="excel-action"><label for="excel-question">Faire pour moi • Excel</label><input id="excel-question" type="text" maxlength="200" placeholder="Affiche uniquement les sérums"><button id="excel-run" type="button">Faire pour moi</button><span id="excel-status" role="status">Choix d’un CSV local, aperçu et accord avant le filtre. Aucune sauvegarde.</span></div>
 <section class="tasks" id="tasks" hidden aria-label="Suivi de l'intervention">
 <div class="t-main"><span class="t-icon" id="t-icon" aria-hidden="true"></span><div class="t-text"><strong id="t-title" aria-live="polite"></strong><span id="t-meta"></span></div><button type="button" id="t-toggle" aria-expanded="false">Voir le détail</button></div>
 <div class="t-bar" id="t-bar" role="progressbar" aria-label="Avancement de l'intervention" aria-valuemin="0" aria-valuemax="100"><i id="t-fill"></i></div>
@@ -1344,7 +1353,7 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
     else if (ev.type === 'choose') { hideTyping(); current = ev.id; showChoose(ev); }
     else if (ev.type === 'step') setStep(ev.n);
     else if (ev.type === 'code') { document.getElementById('helpcodeval').textContent = ev.code.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3'); document.getElementById('helpcode').hidden = false; }
-    else if (ev.type === 'version') document.getElementById('ver').textContent = ev.text;
+    else if (ev.type === 'version') {document.getElementById('ver').textContent = ev.text;document.getElementById('version-top').textContent=ev.text;}
     else if (ev.type === 'tasks') setTasks(ev);
     else if (ev.type === 'results') showResults(ev.view);
     else if (ev.type === 'resolved') { if (current === ev.id) { clearControls(); current = null; showTyping(); } }
@@ -1355,6 +1364,9 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
     var button=this;button.disabled=true;
     post('/visual',{}).then(function(r){button.textContent=r.ok?'Ouverture demandée':'Indisponible';}).catch(function(){button.textContent='Indisponible';}).finally(function(){setTimeout(function(){button.textContent='Guidage visuel';button.disabled=false;},2500);});
   };
+  var excelQuestion=document.getElementById('excel-question'),excelRun=document.getElementById('excel-run'),excelStatus=document.getElementById('excel-status');
+  function runExcel(){var question=excelQuestion.value.trim();if(!question){excelStatus.textContent='Décrivez le filtre souhaité.';excelQuestion.focus();return;}if(excelRun.disabled)return;excelRun.disabled=true;excelStatus.textContent='Ouverture demandée sur votre PC…';post('/visual',{mode:'excel',question:question}).then(function(r){excelStatus.textContent=r.ok?'Continuez dans la fenêtre TechAssist sur votre PC. Aucun filtre avant votre accord.':'Assistance indisponible ou déjà en cours.';}).catch(function(){excelStatus.textContent='Ouverture non confirmée.';}).finally(function(){setTimeout(function(){excelRun.disabled=false;},2500);});}
+  excelRun.onclick=runExcel;excelQuestion.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();runExcel();}};
   var welcomeVisual=document.getElementById('welcome-visual');if(welcomeVisual)welcomeVisual.onclick=function(){document.getElementById('visual-assist').click();};
   document.getElementById('handoff').onclick = function () { post('/handoff'); };
 })();
