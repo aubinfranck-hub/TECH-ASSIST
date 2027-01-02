@@ -27,7 +27,7 @@ type ChatEvent =
   | { seq: number; type: 'step'; n: number }
   | { seq: number; type: 'code'; code: string }
   | { seq: number; type: 'version'; text: string }
-  | { seq: number; type: 'service'; choosing:boolean }
+  | { seq: number; type: 'service'; state:'choose'|'connecting'|'ready'|'local' }
   | { seq: number; type: 'tasks'; items: TaskView[]; now: number; complete: boolean }
   | { seq: number; type: 'results'; view: ResultsView }
   | { seq: number; type: 'ended'; text: string };
@@ -327,16 +327,19 @@ export class ChatUi implements ConversationUi {
   /** Le client a demandé un technicien pendant que l'agent travaillait (offre sans technicien) : à transmettre à la prochaine question. */
   private technicianWanted = false;
   private serviceGate=false;
+  private serviceConnection:'choose'|'connecting'|'ready'|'local'|'unset'='unset';
+  setServiceConnection(state:'choose'|'connecting'|'ready'|'local'){this.serviceConnection=state;this.push({type:'service',state});}
   async chooseOnlineService():Promise<number|null>{
-    this.serviceGate=true;this.push({type:'service',choosing:true});
-    try{return await this.choose('Assistance informatique en ligne (facultative)',['Assistance informatique • se connecter','Fermer TechAssist']);}
-    finally{this.serviceGate=false;this.push({type:'service',choosing:false});}
+    this.serviceGate=true;this.setServiceConnection('choose');
+    try{const result=await this.choose('Assistance informatique en ligne (facultative)',['Assistance informatique • se connecter','Fermer TechAssist']);this.setServiceConnection(result===0?'connecting':'local');return result;}
+    finally{this.serviceGate=false;}
   }
 
   /** Le client demande un technicien : toutes les questions en attente sont closes, la conversation s'arrête. */
   requestHandoff(): void {
     if (this.handoff || this.closed) return;
     if(this.serviceGate){for(const [id,p] of this.pending){if(p.kind==='choose'){this.reply(id,0);return;}}return;}
+    if(this.serviceConnection==='local'||this.serviceConnection==='connecting')return;
     if (!this.technicianIncluded()) {
       this.requestTechnicianThroughAgent();
       return;
@@ -1361,7 +1364,7 @@ button.mic.on { background:var(--brand); border-color:var(--brand); color:#fff; 
     else if (ev.type === 'choose') { hideTyping(); current = ev.id; showChoose(ev); }
     else if (ev.type === 'step') setStep(ev.n);
     else if (ev.type === 'code') { document.getElementById('helpcodeval').textContent = ev.code.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3'); document.getElementById('helpcode').hidden = false; }
-    else if (ev.type === 'service') {document.querySelector('#handoff span').textContent=ev.choosing?'Assistance informatique • connexion':'Parler à un technicien';}
+    else if (ev.type === 'service') {var h=document.getElementById('handoff');h.querySelector('span').textContent=ev.state==='choose'?'Assistance informatique • connexion':ev.state==='connecting'?'Connexion en cours':ev.state==='ready'?'Parler à un technicien':'Assistance hors ligne';h.disabled=ev.state==='connecting'||ev.state==='local';}
     else if (ev.type === 'version') {document.getElementById('ver').textContent = ev.text;document.getElementById('version-top').textContent=ev.text;}
     else if (ev.type === 'tasks') setTasks(ev);
     else if (ev.type === 'results') showResults(ev.view);
