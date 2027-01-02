@@ -28,3 +28,17 @@ export function AssistanceIllustration({ kind='client', className='' }: {kind?:'
     <path d="m21 102 4 4 8-9" stroke="#cb2027" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>;
 }
+
+/** Generic visual descriptions, never a substitute for a vendor logo. */
+export function SoftwareIllustration({ name }: { name: string }) {
+  let drawing: React.ReactNode;
+  switch(name){
+    case 'Outlook': drawing=<><rect x="8" y="13" width="32" height="23" rx="5" fill="white"/><path d="m10 16 14 10 14-10M10 34l11-9m17 9-11-9" stroke="#28405c" strokeWidth="2"/><circle cx="38" cy="11" r="6" fill="#cb2027"/><path d="m35 11 2 2 4-5" stroke="white" strokeWidth="1.6"/></>;break;
+    case 'Word': drawing=<><rect x="13" y="7" width="24" height="34" rx="4" fill="white"/><path d="M19 16h12m-12 7h12m-12 6h12m-12 6h8" stroke="#28405c" strokeWidth="2" strokeLinecap="round"/><path d="M19 16h8" stroke="#cb2027" strokeWidth="3" strokeLinecap="round"/></>;break;
+    case 'Excel': case 'Sage': case 'Odoo': drawing=<><rect x="7" y="10" width="34" height="29" rx="4" fill="white"/><path d="M8 18h32" stroke="#cb2027" strokeWidth="5"/><path d="M8 26h32M8 32h32M19 19v19M30 19v19" stroke="#7890ab" strokeWidth="1.5"/><rect x="20" y="27" width="9" height="4" fill="#f4b8b8"/></>;break;
+    case 'Chrome': drawing=<><circle cx="24" cy="24" r="17" fill="white" stroke="#7890ab" strokeWidth="2"/><ellipse cx="24" cy="24" rx="8" ry="17" stroke="#28405c" strokeWidth="1.7"/><path d="M7 24h34M12 15h24M12 33h24" stroke="#7890ab" strokeWidth="1.5"/></>;break;
+    case 'AutoCAD': drawing=<><rect x="7" y="8" width="34" height="32" rx="4" fill="white"/><path d="m12 35 12-21 12 21z" stroke="#28405c" strokeWidth="2"/><path d="m17 30 7-12 7 12" stroke="#cb2027" strokeWidth="2"/></>;break;
+    default:drawing=<><rect x="7" y="8" width="34" height="32" rx="5" fill="white"/><path d="M8 15h32" stroke="#7890ab" strokeWidth="2"/><rect x="13" y="20" width="9" height="6" rx="2" fill="#f4b8b8"/><rect x="26" y="20" width="9" height="6" rx="2" fill="#d7e0ed"/><rect x="13" y="30" width="9" height="6" rx="2" fill="#d7e0ed"/><rect x="26" y="30" width="9" height="6" rx="2" fill="#f4b8b8"/></>;
+  }
+  return <svg viewBox="0 0 48 48" aria-hidden="true" className="h-12 w-12 shrink-0" fill="none" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="1" width="46" height="46" rx="12" fill="#fff0f0" stroke="#f2cece"/>{drawing}</svg>;
+}
