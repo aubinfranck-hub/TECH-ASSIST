@@ -5,16 +5,16 @@ import { join } from 'node:path';
 import { MICROPHONE_CS } from './visualMicrophoneCore.js';
 import { MICROPHONE_UI } from './visualMicrophoneUi.js';
 
-export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke)\n$ErrorActionPreference='Stop'\n$source=@'\n" + MICROPHONE_CS + "\n'@\nAdd-Type -TypeDefinition $source -ErrorAction Stop\n" + MICROPHONE_UI;
+export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke,[switch]$InitialMicrophone)\n$ErrorActionPreference='Stop'\n$source=@'\n" + MICROPHONE_CS + "\n'@\nAdd-Type -TypeDefinition $source -ErrorAction Stop\n" + MICROPHONE_UI;
 
-export async function runVisualMicrophone(smoke = false): Promise<number> {
+export async function runVisualMicrophone(smoke = false, initialMicrophone = false): Promise<number> {
   // Native local window. Neither user-provided script nor privileged child process.
   const dir = await mkdtemp(join(tmpdir(), 'techassist-visual-'));
   const file = join(dir, 'microphone.ps1');
   try {
     await writeFile(file, '\ufeff' + VISUAL_MICROPHONE_SCRIPT, { encoding: 'utf8', flag: 'wx' });
     return await new Promise<number>((resolve, reject) => {
-      const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Normal', '-File', file, ...(smoke ? ['-Smoke'] : [])], {
+      const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Normal', '-File', file, ...(smoke ? ['-Smoke'] : []), ...(initialMicrophone ? ['-InitialMicrophone'] : [])], {
         // Do not set SW_HIDE for the native interactive window.
         windowsHide: false, stdio: ['ignore', 'inherit', 'inherit'],
       });
