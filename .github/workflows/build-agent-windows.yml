@@ -63,14 +63,16 @@ jobs:
       - name: Recette de la fenêtre native microphone (exécutable réel, lecture seule)
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-assistance','--visual-smoke' -Wait -PassThru -RedirectStandardOutput visual-out.txt -RedirectStandardError visual-err.txt
+          $p = Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-assistance','--visual-smoke','--visual-mock-screen' -Wait -PassThru -RedirectStandardOutput visual-out.txt -RedirectStandardError visual-err.txt
           Get-Content visual-out.txt, visual-err.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0 -or -not (Select-String -Path visual-out.txt -Pattern 'VISUAL_MICROPHONE_SMOKE_OK' -Quiet)) { throw "Recette visuelle non validée" }
           foreach ($s in @('microphone','audio','disk')) { if (-not (Test-Path "techassist-visual-$s.png") -or -not (Select-String -Path visual-out.txt -Pattern "VISUAL_SCENARIO_OK $s" -Quiet)) { throw "Recette du scénario $s non confirmée" } }
-          $g = Start-Process -FilePath .\tech-assist-agent.exe -ArgumentList '--visual-assistance','--visual-smoke' -Wait -PassThru -RedirectStandardOutput visual-gui-out.txt -RedirectStandardError visual-gui-err.txt
+          $g = Start-Process -FilePath .\tech-assist-agent.exe -ArgumentList '--visual-assistance','--visual-smoke','--visual-mock-screen' -Wait -PassThru -RedirectStandardOutput visual-gui-out.txt -RedirectStandardError visual-gui-err.txt
           Get-Content visual-gui-out.txt, visual-gui-err.txt -ErrorAction SilentlyContinue
           if ($g.ExitCode -ne 0 -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_MICROPHONE_SMOKE_OK' -Quiet)) { throw "Recette visuelle GUI non validée" }
           foreach ($s in @('microphone','audio','disk')) { if (-not (Select-String -Path visual-gui-out.txt -Pattern "VISUAL_SCENARIO_OK $s" -Quiet)) { throw "Recette GUI du scénario $s non confirmée" } }
+          if (-not (Select-String -Path visual-out.txt -Pattern 'VISUAL_BRIDGE_MOCK_OK' -Quiet) -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_BRIDGE_MOCK_OK' -Quiet)) { throw 'Pont visuel mock non confirmé' }
+          if (-not (Test-Path techassist-visual-contextuel.png)) { throw 'Capture du guidage contextuel simulé absente' }
           Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-assistance','if errorlevel 1 pause'
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
       - name: Manifeste de mise à jour
@@ -86,7 +88,7 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: agent-assistance-visuelle-multiservices
+          name: agent-guidage-visuel-contextuel
           path: |
             tech-assist-agent.exe
             tech-assist-agent-console.exe
@@ -95,6 +97,7 @@ jobs:
             techassist-visual-microphone.png
             techassist-visual-audio.png
             techassist-visual-disk.png
+            techassist-visual-contextuel.png
           if-no-files-found: error
       - name: Publier
         if: github.event_name != 'pull_request'
