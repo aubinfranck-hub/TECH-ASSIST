@@ -116,18 +116,18 @@ export function HomePage() {
             <p className="inline-flex items-center gap-2 rounded-full border border-[#fecaca] bg-[#fff5f5] px-3 py-2 text-xs font-extrabold uppercase tracking-wide text-[#a31c21]"><Icon name="shield" className="h-4 w-4"/> Un produit NTIC STRATEGY</p>
             <h1 className="mt-5 max-w-2xl font-display text-[2.65rem] font-extrabold leading-[1.03] text-slate-950 sm:text-5xl xl:text-[3.65rem]">Assistance informatique <span className="text-[#cb2027]">automatisée ou personnalisée.</span></h1>
             <p className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">Deux modes, un seul outil : TechAssist analyse et guide automatiquement, ou un technicien vous accompagne personnellement. Dépannage, aide aux logiciels et formation s'inscrivent dans ces deux parcours.</p>
-            <div className="mt-7 grid gap-3 sm:grid-cols-2" aria-label="Choisir un mode d’assistance">
-              <article className="flex min-w-0 flex-col rounded-2xl border-2 border-[#cb2027] bg-[#fff5f5] p-4 shadow-card">
+            <div className="mt-7 grid grid-cols-2 gap-2 sm:gap-3" aria-label="Choisir un mode d’assistance">
+              <article className="flex min-w-0 flex-col rounded-2xl border-2 border-[#cb2027] bg-[#fff5f5] p-3 shadow-card sm:p-4">
                 <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-[#cb2027] text-white"><Icon name="diagnostic"/></span>
-                <h2 className="text-lg font-extrabold leading-tight text-slate-950">Assistance automatisée</h2>
-                <p className="mt-2 flex-1 text-sm leading-5 text-slate-700">Diagnostic, réponses et corrections compatibles avec votre accord sur Windows.</p>
-                <a href="#automatisee" className="mt-4 inline-flex items-center gap-2 text-sm font-extrabold text-[#a31c21] underline underline-offset-4">Découvrir l’assistance automatisée <Icon name="arrow" className="h-4 w-4 shrink-0"/></a>
+                <h2 className="text-base font-extrabold leading-tight text-slate-950 sm:text-lg">Assistance automatisée</h2>
+                <p className="mt-2 flex-1 text-xs leading-5 text-slate-700 sm:text-sm">Diagnostic, conseils et corrections compatibles avec votre accord.</p>
+                <a href="#automatisee" aria-label="Découvrir l’assistance automatisée" className="mt-3 inline-flex items-center gap-2 text-sm font-extrabold text-[#a31c21] underline underline-offset-4">Découvrir <Icon name="arrow" className="h-4 w-4 shrink-0"/></a>
               </article>
-              <article className="flex min-w-0 flex-col rounded-2xl border border-slate-300 bg-white p-4 shadow-card">
+              <article className="flex min-w-0 flex-col rounded-2xl border border-slate-300 bg-white p-3 shadow-card sm:p-4">
                 <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white"><Icon name="support"/></span>
-                <h2 className="text-lg font-extrabold leading-tight text-slate-950">Assistance personnalisée</h2>
-                <p className="mt-2 flex-1 text-sm leading-5 text-slate-700">Un technicien humain vous accompagne, selon votre formule ou votre demande.</p>
-                <a href="#personnalisee" className="mt-4 inline-flex items-center gap-2 text-sm font-extrabold text-slate-800 underline underline-offset-4">Découvrir l’assistance personnalisée <Icon name="arrow" className="h-4 w-4 shrink-0"/></a>
+                <h2 className="text-base font-extrabold leading-tight text-slate-950 sm:text-lg">Assistance personnalisée</h2>
+                <p className="mt-2 flex-1 text-xs leading-5 text-slate-700 sm:text-sm">Un technicien humain vous accompagne selon votre formule.</p>
+                <a href="#personnalisee" aria-label="Découvrir l’assistance personnalisée" className="mt-3 inline-flex items-center gap-2 text-sm font-extrabold text-slate-800 underline underline-offset-4">Découvrir <Icon name="arrow" className="h-4 w-4 shrink-0"/></a>
               </article>
             </div>
             <div className="mt-5 rounded-2xl border border-red-100 bg-[#fff5f5] p-4">
