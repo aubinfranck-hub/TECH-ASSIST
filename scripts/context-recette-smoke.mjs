@@ -13,7 +13,7 @@ const token=readFileSync(tokenPath,'utf8').trim();if(!/^[A-Za-z0-9_.-]{40,1200}$
 const target=randomBytes(16).toString('hex');
 const first='Étape 1 : Vérifier les commandes',second='Étape 2 : Examiner le document fictif';
 const controls=step==='step1'?[{id:target,role:'button',label:first}]:[{id:randomBytes(16).toString('hex'),role:'button',label:'Étape 1 : Vérifiée'},{id:target,role:'button',label:second}];
-const body={requestId:randomUUID(),application:flag==='--reject-nonfixture'?'excel':'techassist-fixture',question:'Comment examiner cette commande ?',controls,...(step==='step2'?{previous:{label:first,state:'not_visible'}}:{}),reviewed:true,consent:true,provider:'deepseek'};
+const body={requestId:randomUUID(),application:flag==='--reject-nonfixture'?'excel':'techassist-fixture',question:step==='step1'?'Comment vérifier les commandes de cette formation fictive ?':'Comment examiner le document fictif après vérification ?',controls,...(step==='step2'?{previous:{label:first,state:'not_visible'}}:{}),reviewed:true,consent:true,provider:'deepseek'};
 const r=await fetch(base+'/api/app/visual/context',{method:'POST',redirect:'error',signal:AbortSignal.timeout(28_000),headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});
 const data=await r.json();
 const ok=flag==='--reject-nonfixture'?r.status===400&&data.code==='visual_recette_fixture_only':flag==='--expect-budget'?r.status===429&&data.code==='visual_budget':r.ok&&data.kind==='target'&&data.targetId===target;
