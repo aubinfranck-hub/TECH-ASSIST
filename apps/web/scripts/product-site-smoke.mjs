@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 const { chromium } = await import(pathToFileURL(process.env.TA_PLAYWRIGHT_MODULE).href);
-const server = spawn('npm', ['run','preview','--workspace','apps/web','--','--host','127.0.0.1','--port','4173','--strictPort'], { stdio: 'inherit' });
+const server = spawn('npm', ['run','preview','--workspace','apps/web','--','--host','127.0.0.1','--port','4173','--strictPort'], { stdio: 'inherit', detached: process.platform !== 'win32' });
 let browser;
 try {
   const base='http://127.0.0.1:4173';
@@ -22,7 +22,9 @@ try {
       const u=new URL(route.request().url());
       if(u.origin===base)return route.continue();
       if(u.hostname==='127.0.0.1'&&u.port==='4000'){
+        if(route.request().method()==='OPTIONS') return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'GET, OPTIONS','access-control-allow-headers':'content-type'}});
         assert.equal(route.request().method(),'GET','No mutation or paid call');
+        if(u.pathname==='/api/tts/status') return route.fulfill({status:200,contentType:'application/json',body:'{"available":false}',headers:{'access-control-allow-origin':'*'}});
         if(u.pathname==='/api/sessions/123456789') return route.fulfill({status:404,contentType:'application/json',body:'{"error":"Session fictive introuvable"}',headers:{'access-control-allow-origin':'*'}});
         unexpected.push(u.pathname);
       }
@@ -74,6 +76,6 @@ try {
   }
 }finally{
   await browser?.close();
-  server.kill();
+  try { if(process.platform!=='win32'&&server.pid)process.kill(-server.pid,'SIGTERM');else server.kill(); } catch {}
   // npm preview can leave its Vite subprocess; workflow runner cleans up.
 }
