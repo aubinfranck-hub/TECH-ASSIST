@@ -34,6 +34,19 @@ try {
     await page.goto(base,{waitUntil:'networkidle'});
     await page.getByRole('heading',{name:'Assistance informatique automatisée ou personnalisée.'}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'No page overflow');
+    if(viewport.width===1440){
+      const desktopNav=page.getByRole('navigation',{name:'Navigation principale'});
+      for(const link of await desktopNav.getByRole('link').all()){
+        assert.equal(await link.evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap','Desktop nav must not wrap');
+        const rect=await link.boundingBox();assert.ok(rect&&rect.height<=44,'Desktop menu one line');
+      }
+      await page.setViewportSize({width:1024,height:900});
+      assert.equal(await desktopNav.isVisible(),false,'Tablet uses hamburger before nav wraps');
+      assert.equal(await page.getByLabel('Menu',{exact:true}).isVisible(),true);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Tablet no overflow');
+      await page.setViewportSize(viewport);
+      await page.evaluate(()=>window.scrollTo(0,0));
+    }
     assert.equal(await page.getByRole('link',{name:'Télécharger Windows',exact:true}).getAttribute('href'),'https://github.com/aubinfranck-hub/TECH-ASSIST/releases/download/agent-latest/tech-assist-agent.exe');
     assert.equal(await page.getByRole('link',{name:'Télécharger pour Android',exact:true}).getAttribute('href'),'https://github.com/aubinfranck-hub/TECH-ASSIST/releases/download/android-latest/tech-assist-android.apk');
     const modes=page.locator('[aria-label="Choisir un mode d’assistance"]');
