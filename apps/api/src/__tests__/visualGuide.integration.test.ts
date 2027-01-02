@@ -35,7 +35,7 @@ const analyze=(token:string,b:unknown)=>request(app).post('/api/app/visual/analy
 describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
  beforeAll(async()=>{await applyMigrations();});
  beforeEach(async()=>{await truncateAll();mock.mockReset();mock.mockImplementation(async()=>okGemini());process.env.AI_AGENT_ENABLED='true';process.env.VISUAL_AI_ENABLED='true';process.env.GEMINI_API_KEY='gemini-test';process.env.DEEPSEEK_API_KEY='deepseek-test';});
- afterEach(()=>{delete process.env.AI_AGENT_ENABLED;delete process.env.VISUAL_AI_ENABLED;delete process.env.VISUAL_CONTEXT_AI_ENABLED;delete process.env.VISUAL_CONTEXT_PILOT_INSTALL_IDS;delete process.env.VISUAL_CONTEXT_PILOT_SESSION_MAX;delete process.env.VISUAL_CONTEXT_PILOT_DAILY_MAX;delete process.env.GEMINI_API_KEY;delete process.env.DEEPSEEK_API_KEY;});
+ afterEach(()=>{delete process.env.AI_AGENT_ENABLED;delete process.env.VISUAL_AI_ENABLED;delete process.env.VISUAL_CONTEXT_AI_ENABLED;delete process.env.VISUAL_CONTEXT_PILOT_ENABLED;delete process.env.VISUAL_CONTEXT_PILOT_INSTALL_IDS;delete process.env.VISUAL_CONTEXT_PILOT_SESSION_MAX;delete process.env.VISUAL_CONTEXT_PILOT_DAILY_MAX;delete process.env.GEMINI_API_KEY;delete process.env.DEEPSEEK_API_KEY;});
  afterAll(async()=>{await pool.end();});
  it('réserve une fois, Gemini succès sans deuxième destination, audit sans capture/texte',async()=>{
   const {token}=await started();const b=body(['gemini','deepseek']);const r=await analyze(token,b);
@@ -92,11 +92,13 @@ describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
   expect(parseVisualReply(JSON.stringify({observations:['Menu visible'],steps:['Ouvrez Fichier'],confidence:'high',command:'cmd'}))).toBeNull();
  });
  it('DeepSeek context: authenticated reviewed exact controls only, one attempt, no title or image, no fallback',async()=>{
-  process.env.VISUAL_CONTEXT_AI_ENABLED='true';
+  process.env.VISUAL_CONTEXT_AI_ENABLED='true';process.env.VISUAL_CONTEXT_PILOT_ENABLED='true';process.env.VISUAL_AI_ENABLED='false';
   const {token,id:sessionId}=await started(),id='a'.repeat(32);
   const status=()=>request(app).get('/api/app/visual/context/status').set(auth(token));
   expect((await status()).body.available).toBe(false);
   await pilotFor(sessionId,2,2);expect((await status()).body.available).toBe(true);expect(mock).not.toHaveBeenCalled();
+  expect((await analyze(token,body(['gemini']))).status).toBe(503);expect(mock).not.toHaveBeenCalled();
+  delete process.env.VISUAL_CONTEXT_PILOT_ENABLED;expect((await status()).body.available).toBe(false);process.env.VISUAL_CONTEXT_PILOT_ENABLED='true';
   process.env.VISUAL_CONTEXT_PILOT_SESSION_MAX='0';expect((await status()).body.available).toBe(false);await pilotFor(sessionId,2,2);
   const b={requestId:randomUUID(),application:'excel',question:'Comment filtrer ?',controls:[{id,role:'button',label:'Filtrer'}],reviewed:true,consent:true,provider:'deepseek'};
   const call=(token:string,body:unknown)=>request(app).post('/api/app/visual/context').set(auth(token)).send(body as object);
@@ -121,7 +123,7 @@ describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
   const b={requestId:randomUUID(),application:'word',question:'Comment ouvrir le menu ?',controls:[{id,role:'menu',label:'Fichier'}],reviewed:true,consent:true,provider:'deepseek'};
   const call=(token:string,body:unknown)=>request(app).post('/api/app/visual/context').set(auth(token)).send(body as object);
   expect((await call(token,b)).status).toBe(503);
-  process.env.VISUAL_CONTEXT_AI_ENABLED='true';
+  process.env.VISUAL_CONTEXT_AI_ENABLED='true';process.env.VISUAL_CONTEXT_PILOT_ENABLED='true';process.env.VISUAL_AI_ENABLED='false';
   expect((await request(app).post('/api/app/visual/context').send(b)).status).toBe(401);
   expect((await call(token,b)).status).toBe(403);
   await pilotFor(sessionId,3,3);
@@ -144,7 +146,7 @@ describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
  });
 
  it('pilot daily budget is global across explicitly allowed installations, not multiplied per client',async()=>{
-  process.env.VISUAL_CONTEXT_AI_ENABLED='true';
+  process.env.VISUAL_CONTEXT_AI_ENABLED='true';process.env.VISUAL_CONTEXT_PILOT_ENABLED='true';process.env.VISUAL_AI_ENABLED='false';
   const a=await started(),b=await started(),id='a'.repeat(32);
   const owners=await pool.query('SELECT DISTINCT o.app_install_id FROM sessions s JOIN orders o ON o.id=s.order_id WHERE s.id=ANY($1::uuid[])',[[a.id,b.id]]);
   process.env.VISUAL_CONTEXT_PILOT_INSTALL_IDS=owners.rows.map(x=>x.app_install_id).join(',');
