@@ -14,7 +14,7 @@ const SERVICES = [
 
 const EDITORIAL = [
   { src: '/img/techassist-assistance.webp', alt: 'Deux professionnels échangent devant un ordinateur portable dans un bureau lumineux.', title: 'Dépanner votre ordinateur', text: 'Un accompagnement pour comprendre le problème et reprendre votre travail.' },
-  { src: '/img/techassist-formation.webp', alt: 'Une formatrice accompagne une personne dans l’utilisation d’un logiciel sur ordinateur.', title: 'Apprendre vos logiciels', text: 'Des explications concrètes pour gagner en autonomie, étape par étape.' },
+  { src: '/img/techassist-formation.webp', alt: 'Deux personnes examinent un tableau sur un ordinateur portable dans un espace de formation.', title: 'Apprendre vos logiciels', text: 'Des explications concrètes pour gagner en autonomie, étape par étape.' },
   { src: '/img/techassist-mobile.webp', alt: 'Une personne utilise un téléphone dans un espace de travail moderne.', title: 'Retrouver votre assistance sur mobile', text: 'Suivez une session existante et utilisez les options disponibles sur votre navigateur.' },
 ] as const;
 
