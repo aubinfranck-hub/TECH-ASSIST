@@ -369,6 +369,24 @@ describe('Application : inscription par email, assistance offerte en base, abonn
       expect((await request(app).get(`/api/app/orders/${id}`).set(auth(r))).body.receipt).toBeNull();
     });
 
+    it('deux demandes simultanées ne déclenchent qu’un seul appel de création au prestataire', async () => {
+      configure();
+      const { r, id } = await pendingOrder();
+      const real = globalThis.fetch; let calls = 0;
+      globalThis.fetch = (async () => {
+        calls++;
+        await new Promise(resolve => setTimeout(resolve, 60));
+        return new Response(JSON.stringify({ id: 'pr_1', storeId: 'store-1', reference: id,
+          status: 'pending', type: 'redirect', paymentMethod: 'wave', redirectUrl: 'https://pay.jeko.africa/abc' }), { status: 200 });
+      }) as typeof fetch;
+      try {
+        const results = await Promise.all([1,2].map(() => request(app).post(`/api/app/orders/${id}/pay`).set(auth(r)).send({ method: 'wave' })));
+        expect(results.some(result => result.status === 200)).toBe(true);
+        expect(results.every(result => [200,409].includes(result.status))).toBe(true);
+        expect(calls).toBe(1);
+      } finally { globalThis.fetch = real; }
+    });
+
     it('une réponse réseau incertaine empêche le second POST et toute activation', async () => {
       configure();
       const { r, id } = await pendingOrder();
