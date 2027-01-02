@@ -80,6 +80,7 @@ jobs:
           $syn = Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-recette','--visual-smoke','--visual-mock-screen','--visual-synthetic-mock','deepseek' -Wait -PassThru -RedirectStandardOutput synthetic-out.txt -RedirectStandardError synthetic-err.txt
           Get-Content synthetic-out.txt, synthetic-err.txt -ErrorAction SilentlyContinue
           if ($syn.ExitCode -ne 0 -or -not (Select-String -Path synthetic-out.txt -Pattern 'VISUAL_SYNTHETIC_MOCK_OK' -Quiet) -or -not (Test-Path techassist-visual-synthetic-deepseek.png)) { throw 'Preuve EXE synthétique mock non confirmée' }
+          if (-not (Select-String -Path synthetic-out.txt -Pattern 'VISUAL_UTF8_PROVIDER_CONTRAST_OK' -Quiet) -or -not (Select-String -Path synthetic-out.txt -Pattern 'VISUAL_PROVIDER=deepseek MODEL=mock' -Quiet)) { throw 'UTF8, fournisseur technique ou contraste non confirmé' }
           Set-Content -Path 'Ouvrir-Recette-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-recette','if errorlevel 1 pause'
           Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-assistance','if errorlevel 1 pause'
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
