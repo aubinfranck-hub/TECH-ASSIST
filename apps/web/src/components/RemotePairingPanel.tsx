@@ -1,85 +1,60 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../lib/api.js';
-import { downloadCmd } from '../lib/cmdLauncher.js';
-import { clientScriptLines } from '../lib/rustdeskScripts.js';
 
 interface Props {
-  sessionId: string;
-  sessionCode: string;
-  alreadyPaired: boolean;
-  onPaired: () => void;
+  sessionId: string; sessionCode: string; alreadyPaired: boolean; technicianAssigned: boolean; onPaired: () => void;
 }
-
-interface Bootstrap {
-  sessionId: string;
-  bootstrapToken: string;
-  /** null : réseau public RustDesk (aucun serveur auto-hébergé). */
-  rustdesk: { idServer: string; relayServer: string; key: string } | null;
-  windows: { version: string; url: string; sha256: string };
-}
-
-export function RemotePairingPanel({ sessionId, sessionCode, alreadyPaired, onPaired }: Props) {
-  const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [manual, setManual] = useState(false);
+export function RemotePairingPanel({ sessionId, sessionCode, alreadyPaired, technicianAssigned, onPaired }: Props) {
   const [peerId, setPeerId] = useState('');
-  const [password, setPassword] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
+  const [consent, setConsent] = useState(false);
+  const [error, setError] = useState<string|null>(null);
+  const [busy, setBusy] = useState(false);
+  const [closedLocally, setClosedLocally] = useState(false);
+  const [network, setNetwork] = useState<{idServer:string;relayServer:string;key:string}|null|undefined>(undefined);
   useEffect(() => {
     if (alreadyPaired) return;
-    api.get<Bootstrap>(`/api/sessions/${sessionCode}/remote-bootstrap`)
-      .then(setBootstrap)
-      .catch((err) => setError(err instanceof ApiError ? err.message : "Impossible de préparer l'outil distant."));
-  }, [sessionCode, alreadyPaired]);
-
-  async function submitManual(e: React.FormEvent) {
-    e.preventDefault();
-    if (!bootstrap) return;
-    setSubmitting(true);
-    setError(null);
+    let active=true;
+    setNetwork(undefined);
+    api.get<{rustdesk:{idServer:string;relayServer:string;key:string}|null}>(`/api/sessions/${sessionCode}/remote-bootstrap`)
+      .then(r=>{if(active)setNetwork(r.rustdesk);})
+      .catch(()=>{if(active)setError('Impossible de vérifier le réseau RustDesk. Réessayez en rechargeant le dossier.');});
+    return ()=>{active=false;};
+  },[sessionCode,alreadyPaired]);
+  async function execute(revoke: boolean) {
+    setBusy(true); setError(null);
     try {
-      await api.post(`/api/sessions/${sessionId}/pair`, {
-        remotePeerId: peerId,
-        remotePassword: password,
-        bootstrapToken: bootstrap.bootstrapToken,
-      });
-      onPaired();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Erreur lors de l'appairage.");
-    } finally {
-      setSubmitting(false);
-    }
+      await api.post(`/api/sessions/${sessionId}/${revoke ? 'manual-revoke' : 'manual-pair'}`, revoke ? { sessionCode } : { sessionCode, remotePeerId: peerId, consent });
+      setConsent(false); setPeerId(''); setClosedLocally(false); onPaired();
+    } catch (e) { setError(e instanceof ApiError ? e.message : 'Impossible de joindre TechAssist.'); }
+    finally { setBusy(false); }
   }
-
-  function downloadAndRun() {
-    if (!bootstrap) return;
-    try {
-      const apiBase = import.meta.env.VITE_API_BASE_URL ?? window.location.origin;
-      downloadCmd('TechAssist-Connexion.cmd', clientScriptLines({ apiBase, sessionId: bootstrap.sessionId, bootstrapToken: bootstrap.bootstrapToken, windows: bootstrap.windows, rustdesk: bootstrap.rustdesk }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Préparation impossible.');
-    }
-  }
-
-  if (alreadyPaired) {
-    return <p className="rounded-xl bg-green-50 p-4 text-sm font-medium text-green-800">✓ Outil d'assistance connecté. Le technicien pourra intervenir après votre consentement.</p>;
-  }
-
-  return (
-    <div className="ta-card overflow-hidden">
-      <div className="border-b border-slate-100 bg-slate-50 p-5 sm:p-6">
-        <h2 className="text-lg font-black text-slate-950">Préparer mon ordinateur</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-600">
-          Un petit fichier s'installe et vous donne l'accès à un technicien — comme AnyDesk. Cliquez, ouvrez le fichier, acceptez la demande de Windows. C'est tout.
-        </p>
-      </div>
-      <div className="space-y-4 p-5 sm:p-6">
-        <button type="button" onClick={downloadAndRun} disabled={!bootstrap} className="ta-button-primary w-full disabled:cursor-not-allowed disabled:opacity-50">
-          {!bootstrap ? 'Préparation…' : 'Préparer mon ordinateur'}
-        </button>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-      </div>
+  return <div className="ta-card overflow-hidden" data-testid="personal-remote">
+    <div className="border-b border-brand-100 bg-brand-50 p-5">
+      <p className="ta-eyebrow">TECHASSIST • Assistance personnalisée</p>
+      <h2 className="mt-2 text-lg font-black">Contrôle à distance par votre technicien</h2>
+      <p className="mt-2 text-sm">Vous restez maître de votre ordinateur. Le technicien doit vous demander la connexion, et vous seul cliquez sur « Accepter » dans RustDesk.</p>
     </div>
-  );
+    <div className="space-y-4 p-5">
+      {alreadyPaired ? <div className="space-y-3">
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold">Partage autorisé. Cela ne confirme pas que le technicien est connecté. Gardez la fenêtre RustDesk visible.</p>
+        <p className="text-sm">Pour couper immédiatement le contrôle, cliquez sur Déconnecter dans RustDesk, puis quittez RustDesk. Révoquez ensuite l’autorisation TechAssist ci-dessous. Le bouton web ne ferme pas RustDesk à votre place.</p>
+        <label className="flex gap-2 text-sm"><input type="checkbox" checked={closedLocally} onChange={e=>setClosedLocally(e.target.checked)}/> J’ai déconnecté et quitté RustDesk.</label>
+        <button type="button" disabled={busy||!closedLocally} onClick={()=>void execute(true)} className="ta-button-primary w-full disabled:opacity-50">Révoquer la prise en main</button>
+      </div> : <>
+        <ol className="list-decimal space-y-2 pl-5 text-sm">
+          <li>Ouvrez le client officiel <a href="https://rustdesk.com/download" target="_blank" rel="noreferrer" className="font-bold text-brand-700 underline">RustDesk</a>. Installez-le vous-même si nécessaire ; aucune installation automatique.</li>
+          <li>Dans Paramètres → Sécurité, choisissez l’approbation par clic (« Click »), sans mot de passe permanent. Désactivez l’accès sans surveillance. Si un administrateur doit modifier ces réglages, demandez-lui son aide.</li>
+          <li>Dans RustDesk, vérifiez que le statut indique « Prêt ». Recopiez uniquement votre ID, jamais votre mot de passe.</li>
+        </ol>
+        {network === undefined ? <p className="text-sm">Vérification du réseau RustDesk…</p> : network ? <div className="rounded-xl border p-3 text-xs break-all"><p className="font-bold">Réseau TechAssist : renseignez ces paramètres dans RustDesk → Réseau.</p><p>Serveur ID : {network.idServer}</p><p>Relais : {network.relayServer}</p><p>Clé publique : {network.key}</p></div> : <p className="rounded-xl border p-3 text-sm">Réseau public RustDesk : laissez les paramètres ID, relais et clé par défaut. Le technicien doit utiliser le même réseau.</p>}
+        {!technicianAssigned ? <p className="rounded-xl bg-slate-50 p-3 text-sm">Attendez qu'un technicien prenne votre dossier.</p> : <form className="space-y-3" onSubmit={e=>{e.preventDefault();void execute(false);}}>
+          <label htmlFor="remote-peer" className="text-sm font-bold">Votre ID RustDesk</label>
+          <input id="remote-peer" value={peerId} onChange={e=>setPeerId(e.target.value.replace(/\D/g,'').slice(0,12))} inputMode="numeric" required pattern="[0-9]{6,12}" className="ta-input" placeholder="Identifiant affiché par RustDesk"/>
+          <label className="flex gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> J’autorise le technicien assigné à me demander de voir et contrôler mon écran. J’ai choisi l’approbation par clic et je peux refuser chaque connexion.</label>
+          <button disabled={busy||network===undefined||!consent||!/^\d{6,12}$/.test(peerId)} className="ta-button-primary w-full disabled:opacity-50">Autoriser ce technicien</button>
+        </form>}
+      </>}
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    </div>
+  </div>;
 }
