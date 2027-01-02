@@ -73,8 +73,8 @@ async function main() {
   }
 
   // Recette visuelle isolée : avant mise à jour, raccourcis, droits admin, réseau et compte.
-  if (flag('visual-microphone')) {
-    process.exitCode = await runVisualMicrophone(flag('visual-smoke'));
+  if (flag('visual-microphone') || flag('visual-assistance')) {
+    process.exitCode = await runVisualMicrophone(flag('visual-smoke'), flag('visual-microphone'));
     return;
   }
 
