@@ -43,6 +43,22 @@ try {
     await page.getByRole('button',{name:'Applications',exact:true}).click();
     await page.getByText('Filtrer un tableau',{exact:true}).waitFor();
     const label=viewport.width===390?'mobile':'desktop';
+    const photos=page.locator('#services figure img');
+    assert.equal(await photos.count(),3);
+    for(let i=0;i<3;i++){
+      const img=photos.nth(i);
+      await img.scrollIntoViewIfNeeded();
+      const info=await img.evaluate(async el=>{
+        await el.decode();
+        return {loaded:el.complete,width:el.naturalWidth,height:el.naturalHeight,src:el.currentSrc,alt:el.alt,loading:el.loading};
+      });
+      assert.equal(info.loaded,true);assert.equal(info.width,960);assert.equal(info.height,540);
+      assert.equal(new URL(info.src).origin,base);assert.equal(info.loading,'lazy');assert.ok(info.alt.length>15);
+    }
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.locator('#services figure').first().scrollIntoViewIfNeeded();
+    await page.screenshot({path:'site-captures/techassist-photos-'+label+'.png',animations:'disabled'});
+    console.log('EDITORIAL_IMAGES_OK',label,3,'local WebP, 960x540');
     await page.screenshot({path:'site-captures/techassist-site-'+label+'.png',fullPage:true,animations:'disabled'});
     await page.evaluate(()=>{document.documentElement.style.scrollBehavior='auto';window.scrollTo(0,0);});
     await page.waitForFunction(()=>window.scrollY===0);
