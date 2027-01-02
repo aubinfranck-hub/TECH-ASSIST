@@ -1,0 +1,61 @@
+name: Visual recipe isolated Docker + exact source
+on:
+  pull_request:
+    paths:
+      - 'apps/api/**'
+      - 'Dockerfile.visual-recette'
+      - 'compose.visual-recette.yml'
+      - 'scripts/visual-recette-smoke.mjs'
+      - '.github/workflows/visual-recette-ci.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Exact tracked source archive
+        run: |
+          git archive --format=tar.gz HEAD > visual-recette-source.tar.gz
+          sha256sum visual-recette-source.tar.gz > visual-recette-source.tar.gz.sha256
+          git rev-parse HEAD > visual-recette-source.commit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visual-recette-source
+          path: |
+            visual-recette-source.tar.gz
+            visual-recette-source.tar.gz.sha256
+            visual-recette-source.commit
+          if-no-files-found: error
+      - name: Isolated fixture configuration (mock only)
+        run: |
+          umask 077
+          dbpass="$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          printf 'POSTGRES_PASSWORD=%s\n' "$dbpass" > "$RUNNER_TEMP/visual-db.env"
+          printf 'DATABASE_URL=postgres://visual_recette:%s@visual-db:5432/techassist_visual_recette\nJWT_SECRET=%s\nVISUAL_RECETTE_MOCK=1\nGEMINI_API_KEY=mock-gemini\nDEEPSEEK_API_KEY=mock-deepseek\nVISUAL_GEMINI_MODEL=mock-gemini\nVISUAL_DEEPSEEK_MODEL=mock-deepseek\n' "$dbpass" "$jwt" > "$RUNNER_TEMP/visual-api.env"
+          echo "VISUAL_RECETTE_DB_ENV=$RUNNER_TEMP/visual-db.env" >> "$GITHUB_ENV"
+          echo "VISUAL_RECETTE_API_ENV=$RUNNER_TEMP/visual-api.env" >> "$GITHUB_ENV"
+      - name: Build, migrate, seed
+        run: |
+          docker compose -f compose.visual-recette.yml up -d --build --wait
+          umask 077
+          docker compose -f compose.visual-recette.yml exec -T visual-api node apps/api/dist/visualRecetteSeed.js > "$RUNNER_TEMP/visual.token"
+      - name: Real HTTP and isolated budget (synthetic mock responses)
+        run: |
+          curl -fsS http://127.0.0.1:18796/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18796/api/app/register)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18796/api/app/visual/analyze)" = 401
+          node scripts/visual-recette-smoke.mjs --confirm-mock gemini "$RUNNER_TEMP/visual.token"
+          node scripts/visual-recette-smoke.mjs --confirm-mock deepseek "$RUNNER_TEMP/visual.token"
+          if node scripts/visual-recette-smoke.mjs --confirm-mock gemini "$RUNNER_TEMP/visual.token" > "$RUNNER_TEMP/visual-third.json"; then exit 1; fi
+          grep 'visual_budget' "$RUNNER_TEMP/visual-third.json"
+      - name: Stop only isolated recipe
+        if: always()
+        run: |
+          docker compose -f compose.visual-recette.yml logs --tail=80 visual-api || true
+          docker compose -f compose.visual-recette.yml down -v || true
+          rm -f "$RUNNER_TEMP/visual-db.env" "$RUNNER_TEMP/visual-api.env" "$RUNNER_TEMP/visual.token"
