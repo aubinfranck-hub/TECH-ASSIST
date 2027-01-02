@@ -67,13 +67,13 @@ jobs:
           code=0
           ./tech-assist-agent-console.exe --skill inconnu --no-elevate || code=$?
           test "$code" -eq 2
-      - name: Démarrage client normal sans UAC (GUI et console, hors ligne)
+      - name: Démarrage normal GUI et console, assistant local avant compte
         shell: pwsh
         run: |
           $env:TECH_ASSIST_NO_SHORTCUT='1'
           foreach ($exe in @('tech-assist-agent.exe','tech-assist-agent-console.exe')) {
             $out="startup-$exe.txt"; $err="startup-$exe.err"
-            $p=Start-Process -FilePath ".\$exe" -ArgumentList '--offline','--no-update' -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+            $p=Start-Process -FilePath ".\$exe" -ArgumentList '--no-update' -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
             try {
               $url=$null; $until=(Get-Date).AddSeconds(25)
               while ((Get-Date) -lt $until -and -not $p.HasExited) {
@@ -89,6 +89,11 @@ jobs:
               $limit=(Get-Date).AddSeconds(12)
               while ((Get-Date) -lt $limit -and -not (Select-String -Path $out -Pattern 'TECHASSIST_CHAT_CONNECTED' -Quiet)) { Start-Sleep -Milliseconds 300 }
               if (Select-String -Path $out -Pattern 'TECHASSIST_CHAT_CONNECTED' -Quiet) { Write-Output "CHAT_BROWSER_CONNECTED_CI $exe" } else { Write-Output "CHAT_BROWSER_VISIBILITY_NOT_CONFIRMED_CI $exe" }
+              $env:TA_CI_CHAT=$url
+              $gateCheck=@'
+          (async()=>{const u=new URL(process.env.TA_CI_CHAT);u.pathname="/events";const signal=AbortSignal.timeout(8000);const r=await fetch(u,{signal});if(!r.ok)throw Error("SSE");const rd=r.body.getReader();const dec=new TextDecoder();let acc="";try{while(true){const x=await rd.read();if(x.done)throw Error("gate absent");acc+=dec.decode(x.value,{stream:true});const lines=acc.split("\n");acc=lines.pop();for(const line of lines){if(!line.startsWith("data: "))continue;const ev=JSON.parse(line.slice(6));if(ev.type==="ask"&&/email|adresse/i.test(ev.text))throw Error("email prématuré");if(ev.type==="choose"&&ev.options[0].includes("Assistance informatique")){console.log("CHAT_LOCAL_BEFORE_ACCOUNT_OK");return;}}}}finally{await rd.cancel().catch(()=>{});}})().catch(e=>{console.error(String(e));process.exitCode=1;});
+          '@
+              try { node -e $gateCheck; if ($LASTEXITCODE -ne 0) { throw "Accueil local avant compte non confirmé" } } finally { Remove-Item Env:TA_CI_CHAT -ErrorAction SilentlyContinue }
               Write-Output "CHAT_NORMAL_HTTP_OK $exe"
             } finally {
               if (-not $p.HasExited) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
@@ -98,11 +103,11 @@ jobs:
       - name: Recette de la fenêtre native microphone (exécutable réel, lecture seule)
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-assistance','--visual-smoke','--visual-mock-screen' -Wait -PassThru -RedirectStandardOutput visual-out.txt -RedirectStandardError visual-err.txt
+          $p = Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-assistance','--visual-smoke','--visual-mock-screen','--visual-demand','"Aide-moi à trouver une commande"' -Wait -PassThru -RedirectStandardOutput visual-out.txt -RedirectStandardError visual-err.txt
           Get-Content visual-out.txt, visual-err.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0 -or -not (Select-String -Path visual-out.txt -Pattern 'VISUAL_MICROPHONE_SMOKE_OK' -Quiet)) { throw "Recette visuelle non validée" }
           foreach ($s in @('microphone','audio','disk')) { if (-not (Test-Path "techassist-visual-$s.png") -or -not (Select-String -Path visual-out.txt -Pattern "VISUAL_SCENARIO_OK $s" -Quiet)) { throw "Recette du scénario $s non confirmée" } }
-          $g = Start-Process -FilePath .\tech-assist-agent.exe -ArgumentList '--visual-assistance','--visual-smoke','--visual-mock-screen' -Wait -PassThru -RedirectStandardOutput visual-gui-out.txt -RedirectStandardError visual-gui-err.txt
+          $g = Start-Process -FilePath .\tech-assist-agent.exe -ArgumentList '--visual-assistance','--visual-smoke','--visual-mock-screen','--visual-demand','"Aide-moi à trouver une commande"' -Wait -PassThru -RedirectStandardOutput visual-gui-out.txt -RedirectStandardError visual-gui-err.txt
           Get-Content visual-gui-out.txt, visual-gui-err.txt -ErrorAction SilentlyContinue
           if ($g.ExitCode -ne 0 -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_MICROPHONE_SMOKE_OK' -Quiet)) { throw "Recette visuelle GUI non validée" }
           foreach ($s in @('microphone','audio','disk')) { if (-not (Select-String -Path visual-gui-out.txt -Pattern "VISUAL_SCENARIO_OK $s" -Quiet)) { throw "Recette GUI du scénario $s non confirmée" } }
@@ -118,7 +123,7 @@ jobs:
           foreach ($log in @('visual-out.txt','visual-gui-out.txt')) { if (-not (Select-String -Path $log -Pattern 'VISUAL_REQUEST_SUBMIT_OK' -Quiet)) { throw 'Validation de la demande non confirmée' } }
           foreach ($log in @('visual-out.txt','visual-gui-out.txt')) { if (-not (Select-String -Path $log -Pattern 'VISUAL_GUIDE_TWO_STEPS_OK' -Quiet)) { throw 'Formation UIA à deux étapes non confirmée' } }
           foreach ($log in @('visual-out.txt','visual-gui-out.txt')) {
-            foreach ($marker in @('VISUAL_GUIDE_WRAP_150_OK','VISUAL_CONTEXT_ROUTE_OK excel-filter','VISUAL_CONTEXT_ROUTE_OK settings-sound','VISUAL_AI_CONTEXT_MOCK_OK','VISUAL_AI_CONTEXT_REEVALUATION_OK','VISUAL_CONTEXT_STATUS_OK','EXCEL_FILTER_KERNEL_MOCK_OK')) { if (-not (Select-String -Path $log -Pattern $marker -Quiet)) { throw "Recette contextuelle absente : $marker" } }
+            foreach ($marker in @('VISUAL_GUIDE_WRAP_150_OK','VISUAL_CONTEXT_ROUTE_OK excel-filter','VISUAL_CONTEXT_ROUTE_OK settings-sound','VISUAL_AI_CONTEXT_MOCK_OK','VISUAL_AI_CONTEXT_REEVALUATION_OK','VISUAL_CONTEXT_STATUS_OK','EXCEL_FILTER_KERNEL_MOCK_OK','ASSISTANT_DEMAND_PREFILL_OK','LOCAL_REAL_UIA_MATCH_OK_NO_API')) { if (-not (Select-String -Path $log -Pattern $marker -Quiet)) { throw "Recette contextuelle absente : $marker" } }
           }
           foreach ($capture in @('validation-excel','resized','overlay-step1','overlay-step2','ai-context','ai-context-step2')) { if (-not (Test-Path "techassist-visual-$capture.png")) { throw "Capture validation $capture absente" } }
           if (-not (Test-Path techassist-visual-applications.png)) { throw 'Capture applications absente' }

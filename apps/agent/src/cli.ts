@@ -62,7 +62,7 @@ function openBrowser(url: string, connected?:()=>boolean) {
     browser.once('error',()=>{if(connected&&!connected())notifyFatal(new Error('Le navigateur ne démarre pas. Ouvrez TechAssist depuis votre session Windows.'));});
     browser.unref();
   };
-  const plan=appWindowPlan(url);
+  const plan=flag('browser-tab')?null:appWindowPlan(url);
   if(!plan)return fallback();
   windowPlan=plan;
   const child=spawn(plan.command,plan.args,{detached:true,stdio:'ignore',windowsHide:false});
@@ -78,9 +78,9 @@ async function main() {
     process.exit(2);
   }
 
-  if(flag('visual-excel-product')){
+  if(flag('visual-excel-product')||flag('visual-excel-connected')){
     const q=arg('excel-filter-request');if(!q||q.length>200||q.startsWith('-')){process.exitCode=2;return;}
-    process.exitCode=await runVisualMicrophone(false,false,false,false,q,true);return;
+    process.exitCode=await runVisualMicrophone(false,false,false,false,q,true,flag('visual-excel-connected'));return;
   }
   // Explicit local Excel action: never opens a file or processes a model command; native confirmation required.
   if(flag('visual-excel-filter-local')){
@@ -90,7 +90,7 @@ async function main() {
   }
   // Recette visuelle isolée : avant mise à jour, raccourcis, droits admin, réseau et compte.
   if (flag('visual-microphone') || flag('visual-assistance') || flag('visual-demo-fixture')) {
-    process.exitCode = await runVisualMicrophone(flag('visual-smoke'), flag('visual-microphone'), flag('visual-mock-screen'), flag('visual-demo-fixture'));
+    process.exitCode = await runVisualMicrophone(flag('visual-smoke'), flag('visual-microphone'), flag('visual-mock-screen'), flag('visual-demo-fixture'),undefined,false,false,arg('visual-demand'));
     return;
   }
 
@@ -152,15 +152,15 @@ async function main() {
   const chat = await ChatUi.start();
   // Explicit local button, fixed executable and arguments. No arbitrary browser command.
   let visualChild: ReturnType<typeof spawn> | undefined;
-  chat.onVisual = (question) => {
+  chat.onVisual = (question,mode) => {
     if (visualChild && visualChild.exitCode === null && !visualChild.killed) return false;
     try {
       const isNode = /(^|[\\/])node(\.exe)?$/i.test(process.execPath);
-      const entry=question?['--visual-excel-product','--excel-filter-request',question]:['--visual-assistance'];
+      const entry=question?(mode==='assistant'?['--visual-assistance','--visual-demand',question]:[mode==='excel-connected'?'--visual-excel-connected':'--visual-excel-product','--excel-filter-request',question]):['--visual-assistance'];
       const args = isNode ? [process.argv[1]!, ...entry] : entry;
       visualChild = spawn(process.execPath, args, { detached: true, windowsHide: false, stdio: 'ignore' });
       visualChild.once('error', () => { visualChild = undefined; chat.info('Impossible de lancer le guidage visuel.'); });
-      visualChild.once('close', (code) => { visualChild = undefined; if(question)chat.info(code===0?'Filtrage réel vérifié dans Excel. Consultez le résultat affiché dans la fenêtre Excel.':'Filtrage non confirmé, annulé ou indisponible. Aucun enregistrement automatique.'); });
+      visualChild.once('close', (code) => { visualChild = undefined; if(question&&mode!=='assistant')chat.info(code===0?'Filtrage réel vérifié dans Excel. Consultez le résultat affiché dans la fenêtre Excel.':'Filtrage non confirmé, annulé ou indisponible. Aucun enregistrement automatique.'); });
       visualChild.unref();
       return true;
     } catch { return false; }
@@ -183,6 +183,9 @@ async function main() {
   let startedSession: { token: string; sessionId: string } | null = null;
   let account: { api: AppApi; store: FileAccountStore } | null = null;
   if (!online && !flag('offline')) {
+    chat.info("L'assistant écran et les actions locales sont prêts, sans compte. Décrivez votre besoin dans le panneau Assistant écran et actions. Pour le service informatique en ligne, connectez-vous.");
+    const service=await chat.chooseOnlineService();
+    if(service!==0){await chat.close();cleanupProfile(windowPlan);return;}
     const api = new AppApi(apiBase ?? DEFAULT_API_BASE);
     const deps = { ui: chat, api, store: new FileAccountStore(), hardwareHash: await readHardwareHash(runner) };
     account = { api, store: deps.store };
@@ -231,6 +234,7 @@ async function main() {
     }
   }
 
+  chat.setServiceConnection(online||startedSession?'ready':'local');
   chat.progress(2);
   // Le bouton « Parler à un technicien » : on retient si le serveur a bien enregistré la demande (c'est lui qui alerte les techniciens).
   let buttonHandoff: Promise<boolean> | null = null;

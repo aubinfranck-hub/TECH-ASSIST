@@ -54,7 +54,7 @@ export async function startVisualBridge(options:BridgeOptions={}){
      ||typeof data.image!=='string'||data.image.length>400_000||typeof data.question!=='string'||data.question.length>200
      ||typeof data.requestId!=='string'||data.mimeType!=='image/jpeg')return send(400,{error:'Capture, consentement ou demande invalide.'});
    const token=options.token?options.token():new FileAccountStore().load().token;
-   if(!token)return send(401,{error:'Compte TechAssist absent. Ouvrez d’abord une assistance normale. Mode local disponible.'});
+   if(!token)return send(401,{error:'Compte TechAssist absent. Dans le chat, choisissez Assistance informatique • se connecter pour activer le mode connecté. Le mode local ne nécessite aucun compte.'});
    // URL fixe TechAssist officielle de ce client, aucune URL saisie ni clé fournisseur.
    const response=await (options.fetchImpl||fetch)(DEFAULT_API_BASE+(isStatus?'/api/app/visual/context/status':isContext?'/api/app/visual/context':isExcel?'/api/app/visual/excel-filter':'/api/app/visual/analyze'),{
      method:isStatus?'GET':'POST',redirect:'error',headers:{'Content-Type':'application/json; charset=UTF-8',Authorization:'Bearer '+token},
@@ -65,7 +65,7 @@ export async function startVisualBridge(options:BridgeOptions={}){
    const parts:Uint8Array[]=[];let size=0;
    while(true){const b=await reader.read();if(b.done)break;size+=b.value.length;if(size>12_000){await reader.cancel();throw Error();}parts.push(b.value);}
    const result=JSON.parse(Buffer.concat(parts).toString('utf8'));
-   if(!response.ok)return send(response.status,{error:message[result.code]||(response.status===401?'Compte expiré. Reconnectez TechAssist.':'Analyse indisponible. Mode local disponible.')});
+   if(!response.ok)return send(response.status,{error:message[result.code]||(response.status===401?'Compte expiré. Dans le chat, choisissez Assistance informatique • se connecter. Le mode local reste disponible.':'Analyse indisponible. Mode local disponible.')});
    if(isStatus){
     if(!result||typeof result.available!=='boolean')return send(422,{error:'Disponibilité non confirmée.'});
     return send(200,result.available?{available:true,excelFilterAvailable:result.excelFilterAvailable===true}:{available:false,error:message[result.code]||'Guidage connecté indisponible. Mode local disponible.'});
