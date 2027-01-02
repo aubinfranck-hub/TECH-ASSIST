@@ -41,7 +41,7 @@ export function contextInput(value:unknown):ContextInput|null{
 }
 export function contextConfig(env:NodeJS.ProcessEnv=process.env){
  if(env.VISUAL_CONTEXT_AI_ENABLED!=='true'||env.VISUAL_CONTEXT_PILOT_ENABLED!=='true')return null;
- const key=env.DEEPSEEK_API_KEY,model=env.VISUAL_DEEPSEEK_MODEL||'deepseek-flash';
+ const key=env.VISUAL_CONTEXT_DEEPSEEK_API_KEY,model=env.VISUAL_DEEPSEEK_MODEL||'deepseek-flash';
  return key&&modelName.test(model)?{key,model}:null;
 }
 export type ContextPilotLimits={sessionMax:number;dailyMax:number};

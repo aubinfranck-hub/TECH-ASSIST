@@ -72,6 +72,12 @@ async function main() {
     process.exit(2);
   }
 
+  // Explicit local Excel action: never opens a file or processes a model command; native confirmation required.
+  if(flag('visual-excel-filter-local')){
+    const q=arg('excel-filter-request');
+    if(!q||q.length>200||q.startsWith('-')){console.error('Précisez une demande Excel explicite.');process.exitCode=2;return;}
+    process.exitCode=await runVisualMicrophone(false,false,false,false,q);return;
+  }
   // Recette visuelle isolée : avant mise à jour, raccourcis, droits admin, réseau et compte.
   if (flag('visual-microphone') || flag('visual-assistance') || flag('visual-demo-fixture')) {
     process.exitCode = await runVisualMicrophone(flag('visual-smoke'), flag('visual-microphone'), flag('visual-mock-screen'), flag('visual-demo-fixture'));

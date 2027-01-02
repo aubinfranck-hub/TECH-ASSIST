@@ -5,6 +5,7 @@ import { createApp } from '../app.js';
 import { pool } from '../db/pool.js';
 import { testOutbox } from '../utils/mailer.js';
 import { applyMigrations,truncateAll } from './testDb.js';
+import {parseExcelRequest} from '../assistant/excelFilterGuide.js';
 import { contextPilotLimits,contextConfig } from '../assistant/visualContext.js';
 import { parseVisualReply,validVisualJpeg } from '../assistant/visualGuide.js';
 const reply=JSON.stringify({observations:['Le menu Son est affiché.'],steps:['Ouvrez la rubrique Entrée.'],confidence:'medium'});
@@ -35,8 +36,8 @@ const body=(providers=['gemini'],extra={})=>({requestId:randomUUID(),question:'O
 const analyze=(token:string,b:unknown)=>request(app).post('/api/app/visual/analyze').set(auth(token)).send(b as object);
 describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
  beforeAll(async()=>{await applyMigrations();});
- beforeEach(async()=>{await truncateAll();mock.mockReset();mock.mockImplementation(async()=>okGemini());process.env.AI_AGENT_ENABLED='true';process.env.VISUAL_AI_ENABLED='true';process.env.GEMINI_API_KEY='gemini-test';process.env.DEEPSEEK_API_KEY='deepseek-test';});
- afterEach(()=>{delete process.env.AI_AGENT_ENABLED;delete process.env.VISUAL_AI_ENABLED;delete process.env.VISUAL_CONTEXT_AI_ENABLED;delete process.env.VISUAL_CONTEXT_PILOT_ENABLED;delete process.env.VISUAL_CONTEXT_PILOT_INSTALL_IDS;delete process.env.VISUAL_CONTEXT_PILOT_SESSION_MAX;delete process.env.VISUAL_CONTEXT_PILOT_DAILY_MAX;delete process.env.GEMINI_API_KEY;delete process.env.DEEPSEEK_API_KEY;});
+ beforeEach(async()=>{await truncateAll();mock.mockReset();mock.mockImplementation(async()=>okGemini());process.env.AI_AGENT_ENABLED='true';process.env.VISUAL_AI_ENABLED='true';process.env.GEMINI_API_KEY='gemini-test';process.env.DEEPSEEK_API_KEY='deepseek-test';process.env.VISUAL_CONTEXT_DEEPSEEK_API_KEY='context-deepseek-test';});
+ afterEach(()=>{delete process.env.AI_AGENT_ENABLED;delete process.env.VISUAL_AI_ENABLED;delete process.env.VISUAL_CONTEXT_AI_ENABLED;delete process.env.VISUAL_CONTEXT_PILOT_ENABLED;delete process.env.VISUAL_CONTEXT_PILOT_INSTALL_IDS;delete process.env.VISUAL_CONTEXT_PILOT_SESSION_MAX;delete process.env.VISUAL_CONTEXT_PILOT_DAILY_MAX;delete process.env.GEMINI_API_KEY;delete process.env.DEEPSEEK_API_KEY;delete process.env.VISUAL_CONTEXT_DEEPSEEK_API_KEY;delete process.env.VISUAL_EXCEL_FILTER_PILOT_ENABLED;});
  afterAll(async()=>{await pool.end();});
  it('réserve une fois, Gemini succès sans deuxième destination, audit sans capture/texte',async()=>{
   const {token}=await started();const b=body(['gemini','deepseek']);const r=await analyze(token,b);
@@ -107,7 +108,7 @@ describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
   mock.mockResolvedValueOnce(ok());
   const r=await call(token,b);expect(r.status).toBe(200);expect(r.body).toEqual({kind:'target',targetId:id,text:'Commande visible.',confidence:'high'});
   expect(mock).toHaveBeenCalledTimes(1);expect(mock.mock.calls[0]![0]).toBe('https://api.deepseek.com/chat/completions');
-  expect(mock.mock.calls[0]![1]?.headers).toMatchObject({Authorization:'Bearer deepseek-test'});
+  expect(mock.mock.calls[0]![1]?.headers).toMatchObject({Authorization:'Bearer context-deepseek-test'});
   const payload=JSON.parse(String(mock.mock.calls[0]![1]?.body));
   expect(payload.model).toBe('deepseek-flash');expect(payload.max_tokens).toBe(300);
   expect(JSON.parse(payload.messages[1].content)).toEqual({application:b.application,question:b.question,controls:b.controls});
@@ -165,12 +166,41 @@ describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
 
  it('pilot config fails closed for wildcard, invalid quotas, duplicate or unmatched UUID, independently of legacy vision',()=>{
   const id='00000000-0000-4000-8000-000000000001';
-  const env={VISUAL_CONTEXT_AI_ENABLED:'true',VISUAL_CONTEXT_PILOT_ENABLED:'true',VISUAL_AI_ENABLED:'false',DEEPSEEK_API_KEY:'test',VISUAL_CONTEXT_PILOT_INSTALL_IDS:id,VISUAL_CONTEXT_PILOT_SESSION_MAX:'2',VISUAL_CONTEXT_PILOT_DAILY_MAX:'3'};
+  const env={VISUAL_CONTEXT_AI_ENABLED:'true',VISUAL_CONTEXT_PILOT_ENABLED:'true',VISUAL_AI_ENABLED:'false',VISUAL_CONTEXT_DEEPSEEK_API_KEY:'test',VISUAL_CONTEXT_PILOT_INSTALL_IDS:id,VISUAL_CONTEXT_PILOT_SESSION_MAX:'2',VISUAL_CONTEXT_PILOT_DAILY_MAX:'3'};
   expect(contextConfig(env)).toMatchObject({model:'deepseek-flash'});
   expect(contextConfig({...env,VISUAL_CONTEXT_PILOT_ENABLED:'false'})).toBeNull();
   expect(contextPilotLimits(id,env)).toEqual({sessionMax:2,dailyMax:3});
   for(const invalid of [{...env,VISUAL_CONTEXT_PILOT_INSTALL_IDS:'*'},{...env,VISUAL_CONTEXT_PILOT_INSTALL_IDS:id+','+id},{...env,VISUAL_CONTEXT_PILOT_SESSION_MAX:'0'},{...env,VISUAL_CONTEXT_PILOT_DAILY_MAX:''},{...env,VISUAL_CONTEXT_PILOT_SESSION_MAX:'4'},{...env,VISUAL_CONTEXT_PILOT_DAILY_MAX:'101'}])expect(contextPilotLimits(id,invalid)).toBeNull();
   expect(contextPilotLimits('00000000-0000-4000-8000-000000000002',env)).toBeNull();
+ });
+
+ it('Excel plan is pilot-only, literal user criterion and opaque column, no cell or workbook data',async()=>{
+  process.env.VISUAL_CONTEXT_AI_ENABLED='true';process.env.VISUAL_CONTEXT_PILOT_ENABLED='true';process.env.VISUAL_AI_ENABLED='false';
+  const {token,id:sessionId}=await started();await pilotFor(sessionId,3,3);
+  const a='a'.repeat(32),b='b'.repeat(32),input={requestId:randomUUID(),application:'excel',question:'Filtrer la colonne A sur « Sérum »',rangeKind:'selection',columns:[{id:a,letter:'A',selected:true},{id:b,letter:'B',selected:false}],reviewed:true,consent:true,provider:'deepseek'};
+  const call=(body:unknown)=>request(app).post('/api/app/visual/excel-filter').set(auth(token)).send(body as object);
+  expect((await request(app).get('/api/app/visual/context/status').set(auth(token))).body.excelFilterAvailable).toBe(false);
+  expect((await call(input)).status).toBe(503);expect(mock).not.toHaveBeenCalled();
+  process.env.VISUAL_EXCEL_FILTER_PILOT_ENABLED='true';
+  expect((await request(app).get('/api/app/visual/context/status').set(auth(token))).body.excelFilterAvailable).toBe(true);
+  expect((await call({...input,cells:['private']})).status).toBe(400);
+  expect((await call({...input,columns:[{...input.columns[0],header:'private'}]})).status).toBe(400);
+  expect(mock).not.toHaveBeenCalled();
+  const reply=(columnId:string,criterion:string)=>Response.json({choices:[{message:{content:JSON.stringify({kind:'filter',columnId,criterion,text:'Critère de la demande.',confidence:'high'})}}]});
+  mock.mockResolvedValueOnce(reply(a,'Sérum'));
+  const r=await call(input);expect(r.status).toBe(200);expect(r.body).toMatchObject({kind:'filter',columnId:a,criterion:'Sérum'});
+  expect(mock.mock.calls[0]![1]?.headers).toMatchObject({Authorization:'Bearer context-deepseek-test'});
+  expect(JSON.parse(JSON.parse(String(mock.mock.calls[0]![1]?.body)).messages[1].content)).toEqual({application:'excel',question:input.question,rangeKind:'selection',columns:input.columns});
+  expect((await pool.query("SELECT details FROM audit_logs WHERE action='agent.visual.reserved'")).rows).toEqual([{details:{requestId:input.requestId,attempts:1,kind:'excel_filter'}}]);
+  mock.mockResolvedValueOnce(reply(b,'Sérum'));expect((await call({...input,requestId:randomUUID()})).status).toBe(422);
+  mock.mockResolvedValueOnce(reply(a,'Autre'));expect((await call({...input,requestId:randomUUID()})).status).toBe(422);
+  expect((await call({...input,requestId:randomUUID()})).status).toBe(429);expect(mock).toHaveBeenCalledTimes(3);
+ });
+ it('Excel request parser requires explicit column and safe literal criterion, never model-invented fields',()=>{
+  const columns=[{id:'a'.repeat(32),letter:'A',selected:false},{id:'b'.repeat(32),letter:'B',selected:true}];
+  expect(parseExcelRequest('Filtrer la colonne A sur « Sérum »',columns)).toEqual({columnId:columns[0].id,criterion:'Sérum'});
+  expect(parseExcelRequest('Filtrer la colonne active sur Oui',columns)).toEqual({columnId:columns[1].id,criterion:'Oui'});
+  for(const q of ['Filtrer statut sur Oui','Filtrer colonne A et colonne B sur Oui','Filtrer colonne A sur *','Filtrer colonne A sur Oui et Non','Filtrer colonne A sur =5'])expect(parseExcelRequest(q,columns)).toBeNull();
  });
 
 });

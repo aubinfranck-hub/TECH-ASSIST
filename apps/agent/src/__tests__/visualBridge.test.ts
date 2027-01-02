@@ -54,4 +54,18 @@ describe('local visual bridge HTTP, no paid provider',()=>{
   expect(mock.mock.calls[0]![1]?.method).toBe('GET');expect(mock.mock.calls[0]![1]?.body).toBeUndefined();
  });
 
+ it('Excel plan bridge allows only reviewed column metadata and proposed literal criterion',async()=>{
+  const id='a'.repeat(32),body={requestId:randomUUID(),application:'excel',question:'Filtrer la colonne A sur « Sérum »',rangeKind:'selection',columns:[{id,letter:'A',selected:true}],reviewed:true,consent:true,provider:'deepseek'};
+  const mock=vi.fn(async(_url:unknown,_init?:RequestInit)=>Response.json({kind:'filter',columnId:id,criterion:'Sérum',text:'Critère explicite.',confidence:'high'}));
+  bridge=await startVisualBridge({token:()=> 'test-install',fetchImpl:mock as typeof fetch});
+  const post=(data:unknown)=>fetch(bridge!.excelFilterUrl,{method:'POST',headers:{'Content-Type':'application/json','x-visual-local':bridge!.secret},body:JSON.stringify(data)});
+  expect((await post({...body,header:'private'})).status).toBe(400);
+  expect((await post({...body,reviewed:false})).status).toBe(400);expect(mock).not.toHaveBeenCalled();
+  expect((await post(body)).status).toBe(200);
+  expect(mock.mock.calls[0]![0]).toMatch(/\/api\/app\/visual\/excel-filter$/);
+  expect(JSON.parse(String(mock.mock.calls[0]![1]?.body))).toEqual(body);
+  mock.mockResolvedValueOnce(Response.json({kind:'filter',columnId:id,criterion:'Autre',text:'Critère.',confidence:'high'}));
+  expect((await post(body)).status).toBe(422);
+ });
+
 });
