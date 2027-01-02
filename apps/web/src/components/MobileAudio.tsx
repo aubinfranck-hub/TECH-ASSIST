@@ -73,7 +73,17 @@ export function LocalDictation({onDraft,onListening,disabled=false}:{onDraft:(te
     if(rec){rec.onresult=null;rec.onend=null;rec.onerror=null;try{if(rec.abort)rec.abort();else rec.stop();}catch{}}
     callback.current.onListening(false);
   }
-  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;dispose();};},[]);
+  useEffect(()=>{
+    mounted.current=true;
+    const pause=()=>{
+      if(ref.current){dispose();setState('idle');setNotice('Dictée interrompue : page masquée. Votre brouillon reste disponible.');}
+      setConfirm(false);
+    };
+    const visibility=()=>{if(document.hidden)pause();};
+    document.addEventListener('visibilitychange',visibility);
+    window.addEventListener('pagehide',pause);
+    return()=>{mounted.current=false;document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',pause);dispose();};
+  },[]);
   useEffect(()=>{if(disabled&&ref.current){dispose();setState('idle');setNotice('Dictée arrêtée.');}},[disabled]);
   function finish(rec:RecognitionLike, message?:string){
     if(ref.current!==rec)return;
