@@ -143,4 +143,21 @@ describe('Guidage visuel réel HTTP + PostgreSQL, fournisseurs simulés',()=>{
   const clar=await call(token,{...b,requestId:randomUUID()});expect(clar.status).toBe(200);expect(clar.body.kind).toBe('clarify');
  });
 
+ it('pilot daily budget is global across explicitly allowed installations, not multiplied per client',async()=>{
+  process.env.VISUAL_CONTEXT_AI_ENABLED='true';
+  const a=await started(),b=await started(),id='a'.repeat(32);
+  const owners=await pool.query('SELECT DISTINCT o.app_install_id FROM sessions s JOIN orders o ON o.id=s.order_id WHERE s.id=ANY($1::uuid[])',[[a.id,b.id]]);
+  process.env.VISUAL_CONTEXT_PILOT_INSTALL_IDS=owners.rows.map(x=>x.app_install_id).join(',');
+  process.env.VISUAL_CONTEXT_PILOT_SESSION_MAX='1';process.env.VISUAL_CONTEXT_PILOT_DAILY_MAX='1';
+  const payload=()=>({requestId:randomUUID(),application:'excel',question:'Comment filtrer ?',controls:[{id,role:'button',label:'Filtrer'}],reviewed:true,consent:true,provider:'deepseek'});
+  const call=(token:string)=>request(app).post('/api/app/visual/context').set(auth(token)).send(payload());
+  mock.mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({kind:'target',targetId:id,text:'Commande visible.',confidence:'high'})}}]}));
+  const results=await Promise.all([call(a.token),call(b.token)]);
+  expect(results.map(r=>r.status).sort()).toEqual([200,429]);expect(mock).toHaveBeenCalledTimes(1);
+  expect(results.find(r=>r.status===429)!.body.code).toBe('visual_context_pilot_budget');
+  expect((await request(app).get('/api/app/visual/context/status').set(auth(a.token))).body.available).toBe(false);
+  expect((await request(app).get('/api/app/visual/context/status').set(auth(b.token))).body.available).toBe(false);
+  expect(mock).toHaveBeenCalledTimes(1);
+ });
+
 });
