@@ -76,7 +76,7 @@ async function providerCall(config:Config,input:VisualInput,fetchImpl:typeof fet
     generationConfig:{maxOutputTokens:VISUAL_OUTPUT_TOKENS,responseMimeType:'application/json',temperature:0.2},
   }:{
     model:config.model,messages:[{role:'system',content:prompt},{role:'user',content:[{type:'text',text:input.question},{type:'image_url',image_url:{url:'data:image/jpeg;base64,'+input.image}}]}],
-    max_tokens:VISUAL_OUTPUT_TOKENS,response_format:{type:'json_object'},temperature:0.2,stream:false,
+    max_tokens:VISUAL_OUTPUT_TOKENS,thinking:{type:'disabled'},response_format:{type:'json_object'},temperature:0.2,stream:false,
   };
   let r:Response;
   try{
