@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MICROPHONE_CS } from './visualMicrophoneCore.js';
 import { startVisualBridge } from './visualBridge.js';
+import { LOCAL_OVERLAY_UI } from './visualLocalOverlay.js';
 import { MICROPHONE_UI } from './visualMicrophoneUi.js';
 
-export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke,[switch]$InitialMicrophone,[switch]$MockScreen)\n$ErrorActionPreference='Stop'\n$source=@'\n" + MICROPHONE_CS + "\n'@\nAdd-Type -TypeDefinition $source -ErrorAction Stop\n" + MICROPHONE_UI;
+export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke,[switch]$InitialMicrophone,[switch]$MockScreen)\n$ErrorActionPreference='Stop'\n$source=@'\n" + MICROPHONE_CS + "\n'@\nAdd-Type -TypeDefinition $source -ErrorAction Stop\n" + LOCAL_OVERLAY_UI + '\n' + MICROPHONE_UI;
 
 export async function runVisualMicrophone(smoke = false, initialMicrophone = false, mockScreen = false): Promise<number> {
   const mock = smoke && mockScreen;
