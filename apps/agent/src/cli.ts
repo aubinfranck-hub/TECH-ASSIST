@@ -183,6 +183,9 @@ async function main() {
   let startedSession: { token: string; sessionId: string } | null = null;
   let account: { api: AppApi; store: FileAccountStore } | null = null;
   if (!online && !flag('offline')) {
+    chat.info("L'assistant écran et les actions locales sont prêts, sans compte. Décrivez votre besoin dans le panneau Assistant écran et actions. Pour le service informatique en ligne, connectez-vous.");
+    const service=await chat.choose('Assistance informatique en ligne (facultative)', ['Assistance informatique • se connecter', 'Fermer TechAssist']);
+    if(service!==0){await chat.close();cleanupProfile(windowPlan);return;}
     const api = new AppApi(apiBase ?? DEFAULT_API_BASE);
     const deps = { ui: chat, api, store: new FileAccountStore(), hardwareHash: await readHardwareHash(runner) };
     account = { api, store: deps.store };
