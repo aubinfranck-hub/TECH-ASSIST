@@ -25,11 +25,7 @@ export interface Snapshot {
 
 const HEADER = `$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,UIAutomationClientsideProviders
-# Sans ces traducteurs, les menus et boutons des logiciels Windows classiques restent invisibles.
-# L'enregistrement échoue s'il est appelé directement par PowerShell : il passe par une petite classe compilée.
-try{Add-Type -ReferencedAssemblies @(@('System.Windows.Automation.ClientSettings','System.Windows.Automation.ControlType'|%{([type]$_).Assembly.Location})+[Reflection.Assembly]::LoadWithPartialName('UIAutomationClientsideProviders').Location) -TypeDefinition 'public static class TaUia{public static void Load(){System.Windows.Automation.ClientSettings.RegisterClientSideProviders(UIAutomationClientsideProviders.UIAutomationClientSideProviders.ClientSideProviderDescriptionTable);}}'
-[TaUia]::Load()}catch{$script:err="traducteurs : "+$_.Exception.Message}
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 Add-Type @'
 using System;using System.Text;using System.Runtime.InteropServices;
 public static class TaWin{
@@ -75,7 +71,7 @@ foreach($e in $all){
   [void]$list.Add(@{id=$list.Count+1;type=$type;name=$n;rid=($e.GetRuntimeId() -join '.');x=[int]$r.X;y=[int]$r.Y;w=[int]$r.Width;h=[int]$r.Height})
  }catch{$script:err=$_.Exception.Message}
 }
-@{total=@($all).Count;error=[string]$script:err;seen=(@($all|%{$_.Current.ControlType.ProgrammaticName+':'+$_.Current.ClassName+':'+$_.Current.Name}|select -First 20) -join ' / ');hwnd=[int64]$script:found.h;title=$script:found.t;process=[string]$proc;elements=@($list)}|ConvertTo-Json -Depth 4 -Compress
+@{total=@($all).Count;error=[string]$script:err;hwnd=[int64]$script:found.h;title=$script:found.t;process=[string]$proc;elements=@($list)}|ConvertTo-Json -Depth 4 -Compress
 `;
 
 const int = (n: number) => {

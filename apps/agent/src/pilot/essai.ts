@@ -6,7 +6,7 @@
 import type { CommandRunner } from '../types.js';
 import { BarUi, launchBar } from './bar.js';
 import { runPilot, type PilotPlanner } from './pilot.js';
-import { captureScript, highlightScript, openScript, readScreen, SNAPSHOT_SCRIPT } from './screen.js';
+import { actScript, captureScript, highlightScript, openScript, readScreen, SNAPSHOT_SCRIPT } from './screen.js';
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
@@ -39,8 +39,8 @@ export async function runEssai(runner: CommandRunner): Promise<void> {
 
 /** true si la lecture d'écran, la capture, l'encadré et la barre fonctionnent sur cette machine. */
 export async function runSmoke(runner: CommandRunner, log: (line: string) => void = console.log): Promise<boolean> {
-  await runner.runPowerShell(openScript('notepad'), { timeoutMs: 30_000 });
-  await new Promise((r) => setTimeout(r, 5000));
+  await runner.runPowerShell(openScript('explorer'), { timeoutMs: 30_000 });
+  await new Promise((r) => setTimeout(r, 10_000));
   const screen = await readScreen(runner);
   log(`Lecture : fenêtre « ${screen?.title} » (${screen?.process}), ${screen?.elements.length ?? 0} élément(s) : ${screen?.elements.slice(0, 10).map((e) => e.name).join(' | ')}`);
   if (!screen?.elements.length) {
@@ -52,6 +52,9 @@ export async function runSmoke(runner: CommandRunner, log: (line: string) => voi
   log(`Capture : ${shot.stdout.trim().length} caractères ${shot.stderr.slice(0, 500)}`);
   const ring = await runner.runPowerShell(highlightScript(screen.hwnd, screen.elements[0]!, 'Essai', 2), { timeoutMs: 30_000 });
   log(`Encadré : ${ring.stdout.trim()} ${ring.stderr.slice(0, 500)}`);
+  const target = screen.elements.find((e) => e.type === 'TabItem') ?? screen.elements.find((e) => e.type === 'TreeItem' || e.type === 'ListItem');
+  const act = target ? await runner.runPowerShell(actScript(screen.hwnd, target), { timeoutMs: 45_000 }) : null;
+  log(`Clic sur « ${target?.name} » : ${act?.stdout.trim()} ${act?.stderr.slice(0, 500) ?? ''}`);
   const bar = launchBar();
   const closed = new Promise<boolean>((resolve) => {
     bar.onLine((line) => resolve(line.includes('closed')));
@@ -62,5 +65,5 @@ export async function runSmoke(runner: CommandRunner, log: (line: string) => voi
   setTimeout(() => bar.close(), 4000);
   const barOk = await closed;
   log(`Barre : ${barOk ? 'ouverte puis fermée' : 'ÉCHEC'}`);
-  return barOk && shot.stdout.trim().startsWith('/9j/') && ring.stdout.includes('TIMEOUT');
+  return barOk && !!act?.stdout.includes('OK') && shot.stdout.trim().startsWith('/9j/') && ring.stdout.includes('TIMEOUT');
 }
