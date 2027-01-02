@@ -1,0 +1,79 @@
+import { spawn } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+const { chromium } = await import(pathToFileURL(process.env.TA_PLAYWRIGHT_MODULE).href);
+const server = spawn('npm', ['run','preview','--workspace','apps/web','--','--host','127.0.0.1','--port','4173','--strictPort'], { stdio: 'inherit' });
+let browser;
+try {
+  const base='http://127.0.0.1:4173';
+  for(let n=0;n<60;n++){
+    try { if((await fetch(base)).ok) break; } catch{}
+    if(n===59) throw Error('Preview not ready');
+    await new Promise(r=>setTimeout(r,500));
+  }
+  await mkdir('site-captures',{recursive:true});
+  browser=await chromium.launch({headless:true});
+  for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
+    const context=await browser.newContext({viewport,deviceScaleFactor:1});
+    const page=await context.newPage();
+    const unexpected=[];
+    await page.route('**/*',async route=>{
+      const u=new URL(route.request().url());
+      if(u.origin===base)return route.continue();
+      if(u.hostname==='127.0.0.1'&&u.port==='4000'){
+        assert.equal(route.request().method(),'GET','No mutation or paid call');
+        if(u.pathname==='/api/sessions/123456789') return route.fulfill({status:404,contentType:'application/json',body:'{"error":"Session fictive introuvable"}',headers:{'access-control-allow-origin':'*'}});
+        unexpected.push(u.pathname);
+      }
+      return route.abort();
+    });
+    const errors=[];page.on('pageerror', e=>errors.push(e.message));
+    await page.goto(base,{waitUntil:'networkidle'});
+    await page.getByRole('heading',{name:'Votre assistance informatique, à chaque étape.'}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'No page overflow');
+    assert.equal(await page.getByRole('link',{name:'Télécharger Windows',exact:true}).getAttribute('href'),'https://github.com/aubinfranck-hub/TECH-ASSIST/releases/download/agent-latest/tech-assist-agent.exe');
+    assert.equal(await page.getByRole('link',{name:'Télécharger pour Android',exact:true}).getAttribute('href'),'https://github.com/aubinfranck-hub/TECH-ASSIST/releases/download/android-latest/tech-assist-android.apk');
+    await page.getByRole('button',{name:'Diagnostic',exact:true}).click();
+    await page.getByText('Contrôler le microphone',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Guidage écran',exact:true}).click();
+    await page.getByText('Choisir un écran',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Applications',exact:true}).click();
+    await page.getByText('Filtrer un tableau',{exact:true}).waitFor();
+    const label=viewport.width===390?'mobile':'desktop';
+    await page.screenshot({path:'site-captures/techassist-site-'+label+'.png',fullPage:true,animations:'disabled'});
+    await page.screenshot({path:'site-captures/techassist-hero-'+label+'.png',animations:'disabled'});
+    if(viewport.width===390){
+      await page.getByLabel('Menu',{exact:true}).click();
+      await page.getByRole('navigation',{name:'Navigation mobile'}).getByRole('link',{name:'Applications',exact:true}).click();
+      assert.equal(await page.getByRole('navigation',{name:'Navigation mobile'}).isVisible(),false);
+      assert.equal(new URL(page.url()).hash,'#applications');
+    } else {
+      await page.getByRole('navigation',{name:'Navigation principale'}).getByRole('link',{name:'Applications',exact:true}).click();
+      assert.equal(new URL(page.url()).hash,'#applications');
+    }
+    await page.getByRole('heading',{name:'Une question sur votre logiciel ?'}).waitFor();
+    const input=page.getByLabel('Votre numéro d’aide',{exact:true});
+    await input.fill('12345');assert.equal(await page.getByRole('button',{name:'Voir',exact:true}).isEnabled(),false);
+    await input.fill('123 456 789');await page.getByRole('button',{name:'Voir',exact:true}).click();
+    await page.getByRole('heading',{name:'Cette session n’est plus disponible.'}).waitFor();
+    assert.equal(new URL(page.url()).pathname,'/session');
+    assert.equal(new URL(page.url()).searchParams.get('code'),'123456789');
+    await page.goto(base+'/session',{waitUntil:'networkidle'});
+    await page.getByRole('heading',{name:'Rejoindre ma session'}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Session overflow');
+    await page.screenshot({path:'site-captures/techassist-client-'+label+'.png',animations:'disabled'});
+    await page.goto(base+'/technicien',{waitUntil:'networkidle'});
+    await page.getByRole('heading',{name:'Console technicien'}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Technician login overflow');
+    await page.goto(base+'/confidentialite',{waitUntil:'networkidle'});
+    await page.getByRole('heading',{name:'Politique de confidentialité'}).waitFor();
+    assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+    console.log('PRODUCT_SITE_OK',label,viewport.width);
+    await context.close();
+  }
+}finally{
+  await browser?.close();
+  server.kill();
+  // npm preview can leave its Vite subprocess; workflow runner cleans up.
+}
