@@ -266,7 +266,7 @@ export function SessionPage() {
       {session.mode === 'humain' && ['created', 'waiting_technician', 'active'].includes(session.status) && (
         <ol className="mb-5 space-y-2 text-sm">
           {([
-            [session.remote_paired_at ? 'Votre ordinateur est prêt.' : 'Ouvrez RustDesk et suivez les étapes de contrôle à distance ci-dessous.', !!session.remote_paired_at],
+            [session.remote_paired_at ? 'Vous avez communiqué votre identifiant et autorisé une demande de connexion.' : 'Ouvrez RustDesk et suivez les étapes de contrôle à distance ci-dessous.', !!session.remote_paired_at],
             [session.technician_id ? 'Un technicien est là. Quand il se connecte, cliquez sur « Accepter » dans la fenêtre RustDesk.' : 'Un technicien va vous répondre ici. Quand il se connecte, cliquez sur « Accepter » dans la fenêtre RustDesk.', false],
           ] as const).map(([text, done], i) => (
             <li key={i} className={`flex gap-3 rounded-xl border p-3 ${done ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-slate-200 bg-white text-slate-700'}`}>

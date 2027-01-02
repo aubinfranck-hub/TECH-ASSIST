@@ -292,7 +292,7 @@ async function main() {
           const browser = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', dossier], { detached: true, stdio: 'ignore', windowsHide: true });
           browser.once('error', () => chat.info("Impossible d'ouvrir le dossier. La discussion reste disponible."));
           browser.unref();
-          chat.info("La fenêtre TechAssist de contrôle à distance est ouverte. Attendez votre technicien et autorisez seulement la connexion que vous reconnaissez. Aucun mot de passe n'est nécessaire. Pour arrêter, déconnectez et quittez RustDesk, puis révoquez.");
+          chat.info("Le dossier de contrôle à distance est demandé dans votre navigateur. Attendez votre technicien et autorisez seulement la connexion que vous reconnaissez. Aucun mot de passe n'est nécessaire. Pour arrêter, déconnectez et quittez RustDesk, puis révoquez.");
         }
       } else chat.info("La prise en main n'est pas disponible dans ce dossier ; vous pouvez discuter avec le technicien.");
       await relayWithTechnician({ ui: chat, api: target.api, token: target.token, sessionId: target.sessionId });
@@ -303,7 +303,7 @@ async function main() {
       );
     }
   }
-  if (!result.relaunched) chat.info("C'est terminé. Tech Assist se ferme : aucun accès n'est conservé sur votre ordinateur, aucun compte n'a été créé.");
+  if (!result.relaunched) chat.info("TechAssist se ferme. Si vous avez ouvert RustDesk, quittez-le après avoir déconnecté la session.");
   progress?.stop();
   await Promise.race([progress?.flush(), new Promise((r) => setTimeout(r, 3000))]); // dernier état envoyé au technicien
   await new Promise((r) => setTimeout(r, 1500)); // laisse la page afficher le dernier message
