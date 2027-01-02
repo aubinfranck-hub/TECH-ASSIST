@@ -109,6 +109,34 @@ jobs:
             if ($d.ExitCode -ne 0 -or -not (Select-String -Path demo-out.txt -Pattern '^VISUAL_DEMO_FIXTURE_OK$' -Quiet)) { throw 'Démo locale non confirmée' }
             foreach ($n in @('step1','step2','result')) { if (-not (Test-Path "techassist-visual-overlay-$n.png")) { throw "Preuve demo $n absente" } }
           } finally { $env:CI=$oldCI; $env:GITHUB_ACTIONS=$oldGH }
+      - name: Native context fixture recipe pinned loopback (CI stub only)
+        shell: pwsh
+        run: |
+          $savedAppData=$env:APPDATA
+          $env:APPDATA=Join-Path $env:RUNNER_TEMP 'context-native-appdata'
+          $dir=Join-Path $env:APPDATA 'TechAssist'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $tokenPath=Join-Path $dir 'context-recette.token'
+          Set-Content -Path $tokenPath -Value ('a'*64) -NoNewline -Encoding ascii
+          $stub=$null
+          try {
+            $stub=Start-Process node -ArgumentList 'scripts/context-recette-native-stub.mjs',$tokenPath -PassThru
+            for ($i=0;$i -lt 30;$i++) { try { $health=Invoke-RestMethod 'http://127.0.0.1:18797/health' -TimeoutSec 2; break } catch { Start-Sleep -Milliseconds 300 } }
+            if ($health.remaining -ne 2) { throw 'Stub recette absent' }
+            Copy-Item techassist-visual-overlay-step1.png "$env:RUNNER_TEMP/old-step1.png"
+            Copy-Item techassist-visual-overlay-step2.png "$env:RUNNER_TEMP/old-step2.png"
+            $d=Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-context-recette-fixture','--confirm-context-mock' -Wait -PassThru -RedirectStandardOutput context-recette-out.txt -RedirectStandardError context-recette-err.txt
+            Get-Content context-recette-out.txt,context-recette-err.txt
+            if ($d.ExitCode -ne 0 -or -not (Select-String -Path context-recette-out.txt -Pattern '^VISUAL_CONTEXT_RECETTE_OK$' -Quiet)) { throw 'Recette native contexte non confirmée' }
+            foreach ($n in @('step1','step2','result')) { if (-not (Test-Path "techassist-visual-context-recette-$n.png")) { throw "Preuve recette $n absente" } }
+            if ((Invoke-RestMethod 'http://127.0.0.1:18797/health').remaining -ne 0) { throw 'Deux demandes non confirmées' }
+            Copy-Item "$env:RUNNER_TEMP/old-step1.png" techassist-visual-overlay-step1.png -Force
+            Copy-Item "$env:RUNNER_TEMP/old-step2.png" techassist-visual-overlay-step2.png -Force
+          } finally {
+            if ($stub -and -not $stub.HasExited) { Stop-Process -Id $stub.Id -Force }
+            $env:APPDATA=$savedAppData
+            Remove-Item $tokenPath -ErrorAction SilentlyContinue
+          }
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
       - name: Manifeste de mise à jour
         shell: bash
@@ -142,6 +170,9 @@ jobs:
             techassist-visual-overlay-result.png
             techassist-visual-ai-context.png
             techassist-visual-ai-context-step2.png
+            techassist-visual-context-recette-step1.png
+            techassist-visual-context-recette-step2.png
+            techassist-visual-context-recette-result.png
             techassist-visual-ci-step1.png
             techassist-visual-ci-step2.png
           if-no-files-found: error
