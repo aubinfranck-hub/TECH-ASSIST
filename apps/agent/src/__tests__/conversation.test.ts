@@ -423,3 +423,28 @@ describe('converse — l’IA prend le relais avant le technicien', () => {
     expect(out.handedOver).toBe(true);
   });
 });
+
+describe('élévation différée jusqu’à une action diagnostiquée',()=>{
+ it('ne propose aucun UAC à l’accueil ni pour un diagnostic sain',async()=>{
+  const requestAdmin=vi.fn(async()=>true);
+  const ui=new ScriptedConversation({asks:['plus de son',null],picks:[1],confirms:[true]});
+  await converse({runner:noRunner,ui,reporter:new Recorder(),resolve:resolver({sound:stubSkill('sound')}),autonomous:true,isAdmin:false,requestAdmin});
+  expect(requestAdmin).not.toHaveBeenCalled();
+  expect(ui.prompts[0]).toBe('Que puis-je faire pour vous ?');
+ });
+ it('propose une relance seulement après constat admin et accord, sans lancer l’action',async()=>{
+  const execute=vi.fn(async()=>({ok:true,message:'inattendu'}));
+  const requestAdmin=vi.fn(async()=>true);
+  const ui=new ScriptedConversation({asks:['plus de son',null],picks:[1],confirms:[true]});
+  const skill=stubSkill('sound',{healthy:false,actions:[{id:'admin-test',title:'Action protégée',explanation:'test',requiresAdmin:true,verified:true,run:execute}]});
+  const result=await converse({runner:noRunner,ui,reporter:new Recorder(),resolve:resolver({sound:skill}),autonomous:true,isAdmin:false,requestAdmin});
+  expect(requestAdmin).toHaveBeenCalledTimes(1);expect(result.relaunched).toBe(true);expect(execute).not.toHaveBeenCalled();
+ });
+ it('lecture seule : jamais de relance ni action malgré besoin admin',async()=>{
+  const execute=vi.fn(async()=>({ok:true,message:'inattendu'}));const requestAdmin=vi.fn(async()=>true);
+  const ui=new ScriptedConversation({asks:['plus de son',null]});
+  const skill=stubSkill('sound',{healthy:false,actions:[{id:'admin-test',title:'Action protégée',explanation:'test',requiresAdmin:true,verified:true,run:execute}]});
+  await converse({runner:noRunner,ui,reporter:new Recorder(),resolve:resolver({sound:skill}),autonomous:true,isAdmin:false,scope:'diagnostic',requestAdmin});
+  expect(requestAdmin).not.toHaveBeenCalled();expect(execute).not.toHaveBeenCalled();
+ });
+});
