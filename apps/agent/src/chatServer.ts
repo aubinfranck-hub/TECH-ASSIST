@@ -139,6 +139,7 @@ export class ChatUi implements ConversationUi {
   private tasksComplete = false;
   private readonly pending = new Map<string, Pending>();
   private readonly streams = new Set<ServerResponse>();
+  private windowEverConnected=false;
   private readonly token = randomBytes(24).toString('hex');
   private server!: Server;
   private port = 0;
@@ -274,7 +275,7 @@ export class ChatUi implements ConversationUi {
     this.push({ type: 'results', view });
   }
 
-  hasConnectedWindow():boolean { return this.streams.size>0; }
+  hasConnectedWindow():boolean { return this.windowEverConnected || this.closed || this.abandoned; }
 
   wasHandedOff(): boolean {
     return this.handoff;
@@ -540,6 +541,7 @@ export class ChatUi implements ConversationUi {
       for (const event of this.log) if (event.seq > last) this.write(res, event);
       if (this.closed) return void res.end();
       this.streams.add(res);
+      this.windowEverConnected=true;
       if (this.windowTimer) {
         clearTimeout(this.windowTimer);
         this.windowTimer = null;
