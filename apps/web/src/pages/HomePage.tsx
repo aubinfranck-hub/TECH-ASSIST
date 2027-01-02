@@ -12,6 +12,12 @@ const SERVICES = [
   { icon: 'screen', title: 'Guidage visuel écrit', text: 'Dans la version Windows en préparation, choisissez votre écran, vérifiez son aperçu puis autorisez, si nécessaire, une analyse contextuelle.', state: 'En recette Windows', color: 'red' },
 ] as const;
 
+const EDITORIAL = [
+  { src: '/img/techassist-assistance.webp', alt: 'Deux professionnels échangent devant un ordinateur portable dans un bureau lumineux.', title: 'Dépanner votre ordinateur', text: 'Un accompagnement pour comprendre le problème et reprendre votre travail.' },
+  { src: '/img/techassist-formation.webp', alt: 'Une formatrice accompagne une personne dans l’utilisation d’un logiciel sur ordinateur.', title: 'Apprendre vos logiciels', text: 'Des explications concrètes pour gagner en autonomie, étape par étape.' },
+  { src: '/img/techassist-mobile.webp', alt: 'Une personne utilise un téléphone dans un espace de travail moderne.', title: 'Retrouver votre assistance sur mobile', text: 'Suivez une session existante et utilisez les options disponibles sur votre navigateur.' },
+] as const;
+
 const APPS = [
   ['Ou', 'Outlook', 'Ajouter un compte · créer un dossier', '#2563eb'],
   ['W', 'Word', 'Exporter un document en PDF', '#275cb2'],
@@ -124,6 +130,16 @@ export function HomePage() {
         <p className="ta-eyebrow">VOTRE ASSISTANT AU QUOTIDIEN</p>
         <h2 className="mt-3 max-w-2xl text-3xl font-extrabold text-slate-950 sm:text-4xl">Quatre façons de vous accompagner</h2>
         <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{SERVICES.map((item) => <article key={item.title} className="ta-card flex min-w-0 flex-col p-5 sm:p-6"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fff0f0] text-[#cb2027]"><Icon name={item.icon}/></span><h3 className="mt-4 text-xl font-extrabold text-slate-950">{item.title}</h3><p className="mt-2 flex-1 text-sm leading-6 text-slate-600">{item.text}</p><p className="mt-5 border-t border-slate-100 pt-3 text-xs font-bold text-[#a31c21]">{item.state}</p></article>)}</div>
+        <div className="mt-10 flex items-end justify-between gap-4">
+          <div><p className="ta-eyebrow">UNE AIDE À VISAGE HUMAIN</p><h3 className="mt-2 text-2xl font-extrabold text-slate-950 sm:text-3xl">Votre quotidien, mieux accompagné</h3></div>
+        </div>
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {EDITORIAL.map(item => <figure key={item.src} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+            <img src={item.src} alt={item.alt} width={960} height={540} loading="lazy" decoding="async" className="aspect-video w-full object-cover" />
+            <figcaption className="p-5"><h4 className="text-lg font-extrabold text-slate-950">{item.title}</h4><p className="mt-2 text-sm leading-6 text-slate-600">{item.text}</p></figcaption>
+          </figure>)}
+        </div>
+        <p className="mt-4 text-xs text-slate-500">Visuels illustratifs générés pour TechAssist, non photographies de clients.</p>
       </section>
       <section id="applications" className="scroll-mt-24 border-y border-slate-200 bg-white">
         <div className="ta-container py-14 sm:py-20">
