@@ -12,6 +12,7 @@ export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke,[switch]$InitialMi
 export async function runVisualMicrophone(smoke = false, initialMicrophone = false, mockScreen = false, demoFixture = false): Promise<number> {
   const mock = !demoFixture && smoke && mockScreen;
   const bridge = !demoFixture && (!smoke || mock) ? await startVisualBridge(mock ? {token:()=> 'mock-account',fetchImpl:async(_url,init)=>{
+    if(String(_url).endsWith('/visual/context/status'))return Response.json({available:true});
     const b=JSON.parse(String(init?.body));
     if(String(_url).endsWith('/visual/context')){
       if(b.provider!=='deepseek'||b.consent!==true||b.reviewed!==true||b.image||b.title||!Array.isArray(b.controls))throw Error('mock context consent');
@@ -27,8 +28,8 @@ export async function runVisualMicrophone(smoke = false, initialMicrophone = fal
   try {
     const env={...process.env};
     for(const key of ['GEMINI_API_KEY','DEEPSEEK_API_KEY','TECH_ASSIST_TOKEN','JWT_SECRET','SESSION_SECRETS_KEY']) delete env[key];
-    delete env.TECHASSIST_VISUAL_URL; delete env.TECHASSIST_CONTEXT_URL; delete env.TECHASSIST_VISUAL_SECRET;
-    if(bridge){env.TECHASSIST_VISUAL_URL=bridge.url;env.TECHASSIST_CONTEXT_URL=bridge.contextUrl;env.TECHASSIST_VISUAL_SECRET=bridge.secret;}
+    delete env.TECHASSIST_VISUAL_URL; delete env.TECHASSIST_CONTEXT_URL; delete env.TECHASSIST_CONTEXT_STATUS_URL; delete env.TECHASSIST_VISUAL_SECRET;
+    if(bridge){env.TECHASSIST_VISUAL_URL=bridge.url;env.TECHASSIST_CONTEXT_URL=bridge.contextUrl;env.TECHASSIST_CONTEXT_STATUS_URL=bridge.contextStatusUrl;env.TECHASSIST_VISUAL_SECRET=bridge.secret;}
     await writeFile(file, '\ufeff' + VISUAL_MICROPHONE_SCRIPT, { encoding: 'utf8', flag: 'wx' });
     return await new Promise<number>((resolve, reject) => {
       const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Normal', '-File', file, ...(smoke ? ['-Smoke'] : []), ...(initialMicrophone ? ['-InitialMicrophone'] : []), ...(mock ? ['-MockScreen'] : []), ...(demoFixture ? ['-DemoFixture'] : [])], {
