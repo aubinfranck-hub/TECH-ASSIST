@@ -72,7 +72,7 @@ describe('Téléphone Android : prise en main via RustDesk (serveur Tech Assist)
     await request(app).post(`/api/app/sessions/${sessionId}/android-remote`).set(auth).send({ remotePeerId: '123 456 789', remotePassword: 'mdp12345' }).expect(400);
     await request(app).post(`/api/app/sessions/${sessionId}/android-remote`).set(auth).send({ remotePeerId: '123456789', remotePassword: 'mdp12345' }).expect(201);
 
-    await pool.query('UPDATE sessions SET technician_id = $2 WHERE id = $1', [sessionId, tech.id]);
+    await request(app).patch(`/api/technician/sessions/${sessionId}/claim`).set(tech.headers).expect(200);
     const creds = await request(app).get(`/api/technician/sessions/${sessionId}/remote-credentials`).set(tech.headers);
     expect(creds.status).toBe(200);
     expect(creds.body).toEqual({ remotePeerId: '123456789', remotePassword: 'mdp12345' });

@@ -63,6 +63,9 @@ describe('PC Windows : l’agent partage l’écran avec le technicien (RustDesk
     const auth = await registerWindows();
     const { sessionId, tech } = await paidSession(auth, 'assistance_rapide', 'humain');
 
+    const support = await request(app).get(`/api/app/sessions/${sessionId}/personal-support`).set(auth).expect(200);
+    expect(support.body.code).toMatch(/^\d{9}$/);
+    expect(support.headers['cache-control']).toBe('no-store');
     expect((await request(app).get(`/api/app/sessions/${sessionId}/remote-config`).set(auth)).body).toEqual({ custom: false });
     expect((await request(app).get('/api/technician/remote-config').set(tech.headers)).body).toMatchObject({ custom: false, windows: { sha256: expect.stringMatching(/^[a-f0-9]{64}$/) } });
 
@@ -75,7 +78,7 @@ describe('PC Windows : l’agent partage l’écran avec le technicien (RustDesk
     await pool.query(`INSERT INTO technicians (full_name, phone, username, password_hash, role) VALUES ('Autre', '+22500000066', 'autre_tech', $1, 'technician')`, [hash]);
     const other = await request(app).post('/api/auth/technician/login').send({ username: 'autre_tech', password: 'secret123' });
     await request(app).get(`/api/technician/sessions/${sessionId}/remote-credentials`).set({ Authorization: `Bearer ${other.body.token as string}` }).expect(403);
-    await pool.query('UPDATE sessions SET technician_id = $2 WHERE id = $1', [sessionId, tech.id]);
+    await request(app).patch(`/api/technician/sessions/${sessionId}/claim`).set(tech.headers).expect(200);
     const creds = await request(app).get(`/api/technician/sessions/${sessionId}/remote-credentials`).set(tech.headers);
     expect(creds.status).toBe(200);
     expect(creds.body).toEqual({ remotePeerId: '123456789', remotePassword: 'Abcd1234Ef' });
@@ -124,6 +127,7 @@ describe('PC Windows : l’agent partage l’écran avec le technicien (RustDesk
     const owner = await registerWindows();
     const { sessionId } = await paidSession(owner, 'assistance_rapide', 'humain');
     const other = await registerWindows();
+    await request(app).get(`/api/app/sessions/${sessionId}/personal-support`).set(other).expect(404);
     await request(app).get(`/api/app/sessions/${sessionId}/remote-config`).set(other).expect(404);
     await request(app).post(`/api/app/sessions/${sessionId}/remote`).set(other).send({ remotePeerId: '123456789', remotePassword: 'Abcd1234Ef' }).expect(404);
   });

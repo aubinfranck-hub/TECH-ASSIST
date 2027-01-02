@@ -208,6 +208,6 @@ remoteRouter.get('/technician/sessions/:id/remote-credentials', requireAuth('tec
   res.json({
     remotePeerId: session.remote_peer_id,
     remotePassword: session.remote_password_encrypted ? decryptSecret(session.remote_password_encrypted) : null,
-    manual: !session.remote_password_encrypted,
+    ...(!session.remote_password_encrypted ? { manual: true } : {}),
   });
 });
