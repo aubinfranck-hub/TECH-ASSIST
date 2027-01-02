@@ -27,7 +27,9 @@ const HEADER = `$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,UIAutomationClientsideProviders
 # Sans ces traducteurs, les menus et boutons des logiciels Windows classiques restent invisibles.
-try{[System.Windows.Automation.ClientSettings]::RegisterClientSideProviders([UIAutomationClientsideProviders.UIAutomationClientSideProviders]::ClientSideProviderDescriptionTable)}catch{$script:err="traducteurs : "+$_.Exception.Message}
+# L'enregistrement échoue s'il est appelé directement par PowerShell : il passe par une petite classe compilée.
+try{Add-Type -ReferencedAssemblies @(@('System.Windows.Automation.ClientSettings','System.Windows.Automation.ControlType'|%{([type]$_).Assembly.Location})+[Reflection.Assembly]::LoadWithPartialName('UIAutomationClientsideProviders').Location) -TypeDefinition 'public static class TaUia{public static void Load(){System.Windows.Automation.ClientSettings.RegisterClientSideProviders(UIAutomationClientsideProviders.UIAutomationClientSideProviders.ClientSideProviderDescriptionTable);}}'
+[TaUia]::Load()}catch{$script:err="traducteurs : "+$_.Exception.Message}
 Add-Type @'
 using System;using System.Text;using System.Runtime.InteropServices;
 public static class TaWin{
