@@ -266,7 +266,7 @@ export function SessionPage() {
       {session.mode === 'humain' && ['created', 'waiting_technician', 'active'].includes(session.status) && (
         <ol className="mb-5 space-y-2 text-sm">
           {([
-            [session.remote_paired_at ? 'Votre ordinateur est prêt.' : 'Cliquez sur « Préparer mon ordinateur » ci-dessous, puis ouvrez le fichier téléchargé.', !!session.remote_paired_at],
+            [session.remote_paired_at ? 'Vous avez communiqué votre identifiant et autorisé une demande de connexion.' : 'Ouvrez RustDesk et suivez les étapes de contrôle à distance ci-dessous.', !!session.remote_paired_at],
             [session.technician_id ? 'Un technicien est là. Quand il se connecte, cliquez sur « Accepter » dans la fenêtre RustDesk.' : 'Un technicien va vous répondre ici. Quand il se connecte, cliquez sur « Accepter » dans la fenêtre RustDesk.', false],
           ] as const).map(([text, done], i) => (
             <li key={i} className={`flex gap-3 rounded-xl border p-3 ${done ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-slate-200 bg-white text-slate-700'}`}>
@@ -406,7 +406,8 @@ export function SessionPage() {
           <RemotePairingPanel
             sessionId={session.id}
             sessionCode={code}
-            alreadyPaired={Boolean(session.remote_paired_at)}
+            alreadyPaired={Boolean(session.remote_paired_at && session.consent_control_at)}
+            technicianAssigned={Boolean(session.technician_id)}
             onPaired={() => refresh(code)}
           />
         </div>
@@ -424,6 +425,7 @@ export function SessionPage() {
       {session.status === 'completed' && (
         <div className="ta-card p-5 text-slate-700">
           <p className="font-bold">Votre assistance est terminée.</p>
+          <p className="mt-2 text-sm font-semibold text-red-700">Si RustDesk était ouvert, déconnectez la prise en main et quittez l’application maintenant.</p>
           <p className="mt-1 text-sm leading-6">Merci d’avoir utilisé Tech Assist. Si le problème revient, vous pouvez ouvrir une nouvelle demande depuis le site.</p>
           <a href="/demander-aide" className="mt-4 inline-flex font-bold text-brand-700 hover:underline">Ouvrir une nouvelle demande →</a>
         </div>

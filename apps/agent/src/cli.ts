@@ -12,7 +12,7 @@ import { appWindowPlan, cleanupProfile, fallbackOnUnconnected, safeBrowserUrl } 
 import { converse } from './conversation.js';
 import { notifyFatal } from './fatal.js';
 import { relayWithTechnician } from './humanRelay.js';
-import { HttpRemote, revokeShare, shareScreen } from './remoteAccess.js';
+import { personalSupportUrl } from './personalSupport.js';
 import { makeSpeaker } from './speech.js';
 import { isAdmin, launchElevated } from './elevate.js';
 import { PowerShellRunner } from './powershell.js';
@@ -180,7 +180,7 @@ async function main() {
   let conversationKnowledge: Knowledge | undefined = knowledge;
   let companyDeps: Parameters<typeof converse>[0]['company'];
   let conversationScope: Parameters<typeof converse>[0]['scope'];
-  let startedSession: { token: string; sessionId: string } | null = null;
+  let startedSession: { token: string; sessionId: string; code?: string } | null = null;
   let account: { api: AppApi; store: FileAccountStore } | null = null;
   if (!online && !flag('offline')) {
     const api = new AppApi(apiBase ?? DEFAULT_API_BASE);
@@ -199,7 +199,7 @@ async function main() {
     const started = login ? await startCovered(startDeps, login) : null;
     conversationScope = started?.scope;
     if (started) {
-      startedSession = { token: started.token, sessionId: started.sessionId };
+      startedSession = { token: started.token, sessionId: started.sessionId, code: started.code };
       const base = apiBase ?? DEFAULT_API_BASE;
       // Offre « Assistance IA » (500 FCFA) : pas de technicien, sauf complément. Le bouton de la fenêtre et l'agent suivent la même règle.
       const human = humanAccessFor(startDeps, started);
@@ -273,20 +273,37 @@ async function main() {
       // Avec l'accord du client, l'écran du PC est partagé avec le technicien (RustDesk) avant la discussion.
       // Les coordonnées ne sont demandées qu'ici, quand un technicien intervient (rien à saisir pour démarrer).
       if (account) await ensureContact({ ui: chat, api: account.api, store: account.store }, target.token).catch(() => false);
-      const shared = await shareScreen({ ui: chat, runner, remote: new HttpRemote(apiBase ?? DEFAULT_API_BASE, target.token, target.sessionId) });
-      try {
-        await relayWithTechnician({ ui: chat, api: target.api, token: target.token, sessionId: target.sessionId });
-      } finally {
-        // Fin de l'assistance : plus aucun accès à distance n'est conservé sur le PC.
-        if (shared === 'shared') await revokeShare(runner);
+      // Le technicien est distinct de l'IA. Le client ouvre volontairement le dossier
+      // de prise en main, sans installation silencieuse ni mot de passe permanent.
+      chat.info("Votre demande personnalisée est enregistrée. Vous pouvez discuter pendant l'attente du technicien.");
+      let code = startedSession?.code;
+      if (!code) {
+        try {
+          const root = apiBase ?? DEFAULT_API_BASE;
+          const prefix = root.endsWith('/') ? root.slice(0,-1) : root;
+          const response = await fetch(`${prefix}/api/app/sessions/${target.sessionId}/personal-support`, { headers: { Authorization: `Bearer ${target.token}` }, signal: AbortSignal.timeout(10000) });
+          if (response.ok) code = (await response.json() as { code?: string }).code;
+        } catch { /* La discussion reste accessible si le dossier ne peut pas être ouvert. */ }
       }
+      const dossier = personalSupportUrl(DEFAULT_SITE, code);
+      if (dossier && !flag('no-browser')) {
+        const choice = await chat.choose("Voulez-vous ouvrir la fenêtre de prise en main personnalisée ? Le technicien devra demander votre accord dans RustDesk.", ["Ouvrir mon contrôle à distance", "Discussion seulement"]);
+        if (choice === 0) {
+          const browser = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', dossier], { detached: true, stdio: 'ignore', windowsHide: true });
+          browser.once('error', () => chat.info("Impossible d'ouvrir le dossier. La discussion reste disponible."));
+          browser.unref();
+          chat.info("Le dossier de contrôle à distance est demandé dans votre navigateur. Attendez votre technicien et autorisez seulement la connexion que vous reconnaissez. Aucun mot de passe n'est nécessaire. Pour arrêter, déconnectez et quittez RustDesk, puis révoquez.");
+        }
+      } else chat.info("La prise en main n'est pas disponible dans ce dossier ; vous pouvez discuter avec le technicien.");
+      await relayWithTechnician({ ui: chat, api: target.api, token: target.token, sessionId: target.sessionId });
+      chat.info("Si vous avez ouvert RustDesk, déconnectez et quittez cette application. Le dossier TechAssist ne peut pas fermer une connexion RustDesk à votre place.");
     } else {
       chat.info(
         `Je n'ai pas réussi à prévenir un technicien (connexion Internet, ou assistance non démarrée). Réessayez dans un moment, ou écrivez-nous depuis ${DEFAULT_SITE.replace('https://', '')} : votre demande sera traitée.`,
       );
     }
   }
-  if (!result.relaunched) chat.info("C'est terminé. Tech Assist se ferme : aucun accès n'est conservé sur votre ordinateur, aucun compte n'a été créé.");
+  if (!result.relaunched) chat.info("TechAssist se ferme. Si vous avez ouvert RustDesk, quittez-le après avoir déconnecté la session.");
   progress?.stop();
   await Promise.race([progress?.flush(), new Promise((r) => setTimeout(r, 3000))]); // dernier état envoyé au technicien
   await new Promise((r) => setTimeout(r, 1500)); // laisse la page afficher le dernier message
