@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { converse } from '../conversation.js';
+import { lessonFor } from '../pilot/lessons.js';
+import { cadCommandScript, excelCellScript, isSafeCadCommand, isSafeCellValue, openAppScript } from '../pilot/office.js';
 import { BAR_SCRIPT, BarUi } from '../pilot/bar.js';
 import { describeElements, isForbidden, runPilot, type PilotPlanner, type PilotStep } from '../pilot/pilot.js';
 import { actScript, highlightScript, keyScript, openScript, scrollScript, SNAPSHOT_SCRIPT, type ScreenElement } from '../pilot/screen.js';
@@ -89,9 +91,39 @@ describe('pilote d’écran', () => {
 
   it('dans la conversation, une question d’usage propose de montrer à l’écran', async () => {
     const { r, scripts } = runner();
-    const ui = new ScriptedConversation({ asks: ['comment changer le fond d’écran', 'non merci'], picks: [0] });
+    const ui = new ScriptedConversation({ asks: ['comment changer le fond d’écran', 'non merci'], picks: [1] });
     await converse({ runner: r, ui, reporter: new Recorder(), pilot: planner(click, done) });
     expect(scripts.some((s) => s.includes('TaOverlay'))).toBe(true);
+  });
+});
+
+describe('leçons Excel et AutoCAD', () => {
+  it('fait la leçon Excel en expliquant, sans lire l’écran ni appeler d’IA', async () => {
+    const { r, scripts } = runner();
+    const ui = new ScriptedConversation({ picks: Array(30).fill(0) });
+    const lesson = lessonFor('montre-moi comment on fait des formules sur Excel')!;
+    expect(await runPilot('formules', 'teach', { runner: r, ui, planner: lesson })).toBe('done');
+    expect(scripts).toHaveLength(20);
+    expect(scripts.every((s) => s.includes('Excel.Application'))).toBe(true);
+  });
+
+  it('chaque commande de la leçon AutoCAD passe le filtre, et le client peut arrêter', async () => {
+    const { r, scripts } = runner();
+    const all = await runPilot('autocad', 'teach', { runner: r, ui: new ScriptedConversation({ picks: Array(10).fill(0) }), planner: lessonFor('montre-moi AutoCAD')! });
+    expect(all).toBe('done');
+    expect(scripts).toHaveLength(6);
+    expect(await runPilot('autocad', 'teach', { runner: r, ui: new ScriptedConversation({ picks: [1] }), planner: lessonFor('montre-moi AutoCAD')! })).toBe('stopped');
+  });
+
+  it('refuse les formules et commandes qui sortent du document', () => {
+    expect(isSafeCellValue('=SUM(A1:A3)')).toBe(true);
+    for (const bad of ["=cmd|' /C calc'!A0", '=WEBSERVICE("http://x")', '=HYPERLINK("x")']) expect(isSafeCellValue(bad)).toBe(false);
+    for (const bad of ['_SHELL', '_LINE 0,0 1,1  SHELL', '(startapp "cmd")', '_SCRIPT a']) expect(isSafeCadCommand(bad)).toBe(false);
+    expect(() => excelCellScript("x'", 'A1', '1')).toThrow();
+    expect(() => cadCommandScript('a', 'NETLOAD x')).toThrow();
+    expect(() => openAppScript('cmd')).toThrow();
+    expect(openAppScript('Sage 100')).toContain('Get-StartApps');
+    expect(Buffer.from(excelCellScript('a', 'A1', 'x'.repeat(200)), 'utf16le').toString('base64').length).toBeLessThan(31_000);
   });
 });
 

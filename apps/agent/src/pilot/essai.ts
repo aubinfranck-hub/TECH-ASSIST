@@ -5,6 +5,7 @@
  */
 import type { CommandRunner } from '../types.js';
 import { BarUi, launchBar } from './bar.js';
+import { lessonFor } from './lessons.js';
 import { runPilot, type PilotPlanner } from './pilot.js';
 import { actScript, captureScript, highlightScript, openScript, readScreen, SNAPSHOT_SCRIPT } from './screen.js';
 
@@ -25,10 +26,16 @@ export function namePlanner(wanted: string): PilotPlanner {
 
 export async function runEssai(runner: CommandRunner): Promise<void> {
   const ui = new BarUi();
-  ui.info('Essai du pilote (sans IA). Ouvrez une fenêtre, par exemple le Bloc-notes.');
+  ui.info('Essai Tech Assist (sans IA). Écrivez « montre-moi les formules Excel » ou « montre-moi AutoCAD ». Vous pouvez aussi écrire le nom d’un bouton visible.');
   for (;;) {
-    const wanted = await ui.ask('Écrivez le nom d’un bouton ou d’un menu de cette fenêtre (ex. Fichier).');
+    const wanted = await ui.ask('Que voulez-vous faire ?');
     if (wanted === null) break;
+    const lesson = lessonFor(wanted);
+    if (lesson) {
+      const outcome = await runPilot(wanted, 'teach', { runner, ui, planner: lesson });
+      ui.info(`Résultat : ${outcome}`);
+      continue;
+    }
     const pick = await ui.choose('Que dois-je faire ?', ['Montrez-moi', 'Cliquez pour moi']);
     if (pick === null) continue;
     const result = await runPilot(wanted, pick === 0 ? 'show' : 'do', { runner, ui, planner: namePlanner(wanted) });

@@ -5,6 +5,7 @@ import { ensureHuman, HUMAN_REQUEST_TEXT } from './humanAccess.js';
 import type { Knowledge, LearnResult } from './knowledge.js';
 import { compileProcedure } from './procedures/compile.js';
 import { repairMyPc } from './repairPc.js';
+import { lessonFor } from './pilot/lessons.js';
 import { runPilot, type PilotPlanner } from './pilot/pilot.js';
 import { routeIntent, type HumanOnlyTopic, type Intent } from './router.js';
 import { SKILL_MENU, resolveSkill } from './skills/index.js';
@@ -48,6 +49,8 @@ export interface ConversationDeps {
   knowledge?: Knowledge;
   /** Pilote d'écran (« montrez-moi » / « faites-le pour moi ») ; absent : hors ligne. */
   pilot?: PilotPlanner;
+  /** Panneau d'explications à côté du logiciel, ouvert le temps du pilotage. */
+  panel?: () => ConversationUi & { close(): void };
 }
 
 export interface ConversationResult {
@@ -206,7 +209,7 @@ export async function converse(deps: ConversationDeps): Promise<ConversationResu
     const intent = intents[0];
 
     // Demande d'usage ou hors catalogue : l'agent peut le montrer à l'écran, ou le faire.
-    if (deps.pilot && (!intent || intent.kind === 'chat') && message.length >= 6 && (await handlePilot(message))) continue;
+    if (deps.pilot && (!intent || intent.kind === 'chat' || /^\s*(montre|apprends|ouvre|écris|ecris|crée|cree|dessine|fais[- ]moi)/i.test(message)) && message.length >= 6 && (await handlePilot(message))) continue;
 
     if (!intent) {
       // Cas inconnu du routeur : la mémoire d'abord (aucun appel d'IA si le cas a déjà été résolu), puis l'IA qui compose un plan.
@@ -371,16 +374,20 @@ export async function converse(deps: ConversationDeps): Promise<ConversationResu
   async function handlePilot(goal: string): Promise<boolean> {
     // En lecture seule, l'agent montre mais ne clique pas.
     const canAct = deps.scope !== 'diagnostic';
-    const options = ['Montrez-moi sur mon écran', ...(canAct ? ['Faites-le pour moi'] : []), 'Répondez-moi sans regarder l’écran'];
+    const lesson = canAct ? lessonFor(goal) : null;
+    const modes: ('teach' | 'show' | 'do')[] = canAct ? ['teach', 'show', 'do'] : ['show'];
+    const labels = { teach: 'Faites-le devant moi en m’expliquant', show: 'Guidez-moi, c’est moi qui clique', do: 'Faites-le pour moi' };
+    const options = [...modes.map((m) => labels[m]), 'Répondez-moi sans toucher à mon écran'];
     const pick = await ui.choose(
-      "Comment voulez-vous que je vous aide ? (Pour vous montrer ou le faire, le nom des boutons et des éléments de la fenêtre ouverte et une image de cette fenêtre sont envoyés à notre assistant en ligne ; rien n’est conservé. Fermez d’abord ce qui est confidentiel.)",
+      "Comment voulez-vous que je vous aide ? (Selon la demande, le nom des boutons et une image de la fenêtre ouverte sont envoyés à notre assistant en ligne ; rien n’est conservé. Fermez d’abord ce qui est confidentiel.)",
       options,
     );
     if (pick === null) return true;
-    if (pick === options.length - 1) return false;
-    const mode = pick === 0 ? 'show' : 'do';
+    const mode = modes[pick];
+    if (!mode) return false;
     await log({ type: 'action_approved', message: mode === 'show' ? 'Le client demande à être guidé à l’écran' : 'Le client autorise le pilotage de sa fenêtre' });
-    const result = await runPilot(goal, mode, { runner, ui, planner: deps.pilot! });
+    const panel = deps.panel?.();
+    const result = await runPilot(goal, mode, { runner, ui: panel ?? ui, planner: mode !== 'do' && lesson ? lesson : deps.pilot! }).finally(() => panel?.close());
     if (result === 'done' && (await ui.confirmFixed('Est-ce bien ce que vous vouliez ?'))) {
       await log({ type: 'verified', message: 'Demande réalisée avec le pilote d’écran' });
     } else if (result !== 'stopped') {

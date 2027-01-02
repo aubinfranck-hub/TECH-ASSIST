@@ -39,3 +39,14 @@ describe('pilote : choix de l’IA', () => {
     expect(calls[0]!.url).toContain('deepseek');
   });
 });
+
+describe('pilote : Excel, AutoCAD et logiciels', () => {
+  const request = { goal: 'formules', window: '', elements: [], done: [] };
+  it('accepte cellule, commande de dessin et ouverture par nom', () => {
+    expect(parseStep('{"action":"cell","cell":"D4","text":"=SUM(D2:D3)","say":"Somme."}', request)).toMatchObject({ action: 'cell', cell: 'D4' });
+    expect(parseStep('{"action":"cad","text":"_CIRCLE 50,30 15","say":"Cercle."}', request)).toMatchObject({ action: 'cad' });
+    expect(parseStep('{"action":"open","target":"app","text":"Sage","say":"J’ouvre Sage."}', request)).toMatchObject({ text: 'Sage' });
+    expect(parseStep('{"action":"cell","cell":"1A","text":"x","say":"x"}', request)).toBeNull();
+    expect(parseStep('{"action":"open","target":"app","say":"x"}', request)).toBeNull();
+  });
+});

@@ -833,7 +833,7 @@ const chatLimiter = rateLimit({
 });
 
 /** Pilote d'écran : une étape à la fois, plafonnée par assistance (chaque appel coûte de l'IA). */
-export const MAX_PILOT_STEPS_PER_SESSION = 60;
+export const MAX_PILOT_STEPS_PER_SESSION = 150;
 
 appRouter.post('/app/sessions/:id/pilot', chatLimiter, requireAppInstall, validateBody(pilotSchema), async (req, res) => {
   const install = req.appInstall!;

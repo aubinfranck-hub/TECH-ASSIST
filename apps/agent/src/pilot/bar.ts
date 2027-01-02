@@ -1,5 +1,5 @@
 /**
- * Barre flottante en haut de l'écran, au-dessus des logiciels : le client écrit, Tech Assist répond par écrit.
+ * Panneau à droite de l'écran, au-dessus des logiciels : le client écrit, Tech Assist répond par écrit.
  * La fenêtre est un PowerShell qui reste ouvert et dialogue en lignes JSON (texte en base64).
  */
 import { spawn } from 'node:child_process';
@@ -15,13 +15,13 @@ $white=[Drawing.Color]::White
 $f=New-Object Windows.Forms.Form;$f.Text='Tech Assist barre';$f.TopMost=$true;$f.FormBorderStyle='FixedToolWindow';$f.StartPosition='Manual'
 $f.BackColor=[Drawing.Color]::FromArgb(19,29,44);$f.ForeColor=$white;$f.Font=New-Object Drawing.Font('Segoe UI',10)
 $a=[Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$f.ClientSize=New-Object Drawing.Size(640,190);$f.Location=New-Object Drawing.Point(($a.Left+($a.Width-656)/2),($a.Top+4))
-$log=New-Object Windows.Forms.TextBox;$log.Multiline=$true;$log.ReadOnly=$true;$log.ScrollBars='Vertical';$log.SetBounds(8,8,624,100)
-$log.BackColor=$f.BackColor;$log.ForeColor=$white;$log.BorderStyle='None'
-$buttons=New-Object Windows.Forms.FlowLayoutPanel;$buttons.SetBounds(8,112,624,34);$buttons.AutoScroll=$true
-$box=New-Object Windows.Forms.TextBox;$box.SetBounds(8,154,450,28)
-$go=New-Object Windows.Forms.Button;$go.Text='Envoyer';$go.SetBounds(466,152,80,30);$go.FlatStyle='Flat'
-$stop=New-Object Windows.Forms.Button;$stop.Text='Stop';$stop.SetBounds(552,152,80,30);$stop.FlatStyle='Flat';$stop.BackColor=[Drawing.Color]::FromArgb(150,40,40)
+$w=380;$h=$a.Height-40;$f.ClientSize=New-Object Drawing.Size($w,$h);$f.Location=New-Object Drawing.Point(($a.Right-$w-16),$a.Top)
+$log=New-Object Windows.Forms.TextBox;$log.Multiline=$true;$log.ReadOnly=$true;$log.ScrollBars='Vertical';$log.SetBounds(10,8,($w-20),($h-180))
+$log.BackColor=$f.BackColor;$log.ForeColor=$white;$log.BorderStyle='None';$log.Font=New-Object Drawing.Font('Segoe UI',11)
+$buttons=New-Object Windows.Forms.FlowLayoutPanel;$buttons.SetBounds(8,($h-166),($w-16),90);$buttons.AutoScroll=$true
+$box=New-Object Windows.Forms.TextBox;$box.SetBounds(10,($h-70),($w-20),28)
+$go=New-Object Windows.Forms.Button;$go.Text='Envoyer';$go.SetBounds(($w-182),($h-38),80,30);$go.FlatStyle='Flat'
+$stop=New-Object Windows.Forms.Button;$stop.Text='Stop';$stop.SetBounds(($w-94),($h-38),80,30);$stop.FlatStyle='Flat';$stop.BackColor=[Drawing.Color]::FromArgb(150,40,40)
 $f.Controls.AddRange(@($log,$buttons,$box,$go,$stop));$f.AcceptButton=$go
 $go.Add_Click({if($box.Text.Trim()){$log.AppendText('Vous : '+$box.Text+[Environment]::NewLine);Send @{type='text';data=(Enc $box.Text)};$box.Clear()}})
 $stop.Add_Click({$buttons.Controls.Clear();Send @{type='stop'}})
@@ -33,7 +33,7 @@ $t.Add_Tick({
   if($null -eq $line){$f.Close();return}
   $script:read=[Console]::In.ReadLineAsync()
   $m=$line|ConvertFrom-Json
-  if($m.type -eq 'info'){$log.AppendText((Dec $m.data).Replace([string][char]10,[Environment]::NewLine)+[Environment]::NewLine)}
+  if($m.type -eq 'info'){$log.AppendText((Dec $m.data).Replace([string][char]10,[Environment]::NewLine)+[Environment]::NewLine+[Environment]::NewLine)}
   if($m.type -eq 'choose'){
    $log.AppendText((Dec $m.data)+[Environment]::NewLine);$buttons.Controls.Clear();$i=0
    foreach($o in $m.options){$b=New-Object Windows.Forms.Button;$b.Text=(Dec $o);$b.AutoSize=$true;$b.FlatStyle='Flat';$b.Tag=$i;$i++

@@ -241,7 +241,7 @@ async function main() {
   // --barre : la conversation passe dans la barre flottante (la page du navigateur ne sert qu'à la connexion).
   const bar = flag('barre') ? new BarUi() : null;
   if (bar) chat.info('La suite se passe dans la barre Tech Assist, en haut de votre écran.');
-  const result = await converse({ runner, ui: bar ?? chat, reporter: conversationReporter, assistant: conversationAssistant, knowledge: conversationKnowledge, pilot: conversationPilot, machine, company: companyDeps, scope: conversationScope, autonomous: true, isAdmin: isAdmin(), requestAdmin: () => launchElevated(process.argv) });
+  const result = await converse({ runner, ui: bar ?? chat, reporter: conversationReporter, assistant: conversationAssistant, knowledge: conversationKnowledge, pilot: conversationPilot, panel: bar ? undefined : () => new BarUi(), machine, company: companyDeps, scope: conversationScope, autonomous: true, isAdmin: isAdmin(), requestAdmin: () => launchElevated(process.argv) });
   if (watcher) clearInterval(watcher);
   bar?.close();
   if (result.handedOver && !result.relaunched) {
