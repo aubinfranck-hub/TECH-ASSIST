@@ -1,9 +1,11 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { DEFAULT_API_BASE, FileAccountStore } from './appAccount.js';
 
-type BridgeOptions = { token?:()=>string|undefined; fetchImpl?:typeof fetch };
+type BridgeOptions = { token?:()=>string|undefined; fetchImpl?:typeof fetch; recette?:boolean };
 const message:Record<string,string>={
  visual_active_session_required:"Ouvrez une assistance Windows TechAssist active (une seule), puis revenez ici.",
  visual_not_configured:"Aucun moteur autorisé n'est configuré sur le serveur. Le mode local reste disponible.",
@@ -15,6 +17,8 @@ const message:Record<string,string>={
  visual_session_closed:"Session terminée. Suggestion écartée.",
 };
 const MAX=425_000;
+const RECIPE_API='http://127.0.0.1:18796';
+function recipeToken(){try{if(!process.env.APPDATA)return undefined;const t=readFileSync(join(process.env.APPDATA,'TechAssist','recette-visuelle.token'),'utf8').trim();return /^[A-Za-z0-9_.-]{40,1200}$/.test(t)?t:undefined;}catch{return undefined;}}
 export async function startVisualBridge(options:BridgeOptions={}){
  const secret=randomBytes(24).toString('hex');
  const auth=Buffer.from(secret);
@@ -38,10 +42,10 @@ export async function startVisualBridge(options:BridgeOptions={}){
      ||data.providers.some((p:unknown)=>p!=='gemini'&&p!=='deepseek')||new Set(data.providers).size!==data.providers.length
      ||typeof data.image!=='string'||data.image.length>400_000||typeof data.question!=='string'||data.question.length>200
      ||typeof data.requestId!=='string'||data.mimeType!=='image/jpeg')return send(400,{error:'Capture, consentement ou demande invalide.'});
-   const token=options.token?options.token():new FileAccountStore().load().token;
-   if(!token)return send(401,{error:'Compte TechAssist absent. Ouvrez d’abord une assistance normale. Mode local disponible.'});
+   const token=options.token?options.token():options.recette?recipeToken():new FileAccountStore().load().token;
+   if(!token)return send(401,{error:options.recette?'Jeton fictif de recette absent. Le compte de production ne sera jamais utilisé.':'Compte TechAssist absent. Ouvrez d’abord une assistance normale. Mode local disponible.'});
    // URL fixe TechAssist officielle de ce client, aucune URL saisie ni clé fournisseur.
-   const response=await (options.fetchImpl||fetch)(DEFAULT_API_BASE+'/api/app/visual/analyze',{
+   const response=await (options.fetchImpl||fetch)((options.recette?RECIPE_API:DEFAULT_API_BASE)+'/api/app/visual/analyze',{
      method:'POST',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
      body:JSON.stringify({requestId:data.requestId,question:data.question,image:data.image,mimeType:data.mimeType,providers:data.providers,consent:true,reviewed:true}),
      signal:AbortSignal.any([pending.signal,cancel.signal,AbortSignal.timeout(28_000)]),
