@@ -44,4 +44,14 @@ describe('local visual bridge HTTP, no paid provider',()=>{
   r=await post(body);expect(r.status).toBe(422);
  });
 
+ it('checks pilot availability without sending context or triggering inference',async()=>{
+  const mock=vi.fn(async(_url:unknown,_init?:RequestInit)=>Response.json({available:false,code:'visual_context_pilot_unavailable'}));
+  bridge=await startVisualBridge({token:()=> 'test-install',fetchImpl:mock as typeof fetch});
+  const post=(body:unknown)=>fetch(bridge!.contextStatusUrl,{method:'POST',headers:{'Content-Type':'application/json','x-visual-local':bridge!.secret},body:JSON.stringify(body)});
+  expect((await post({question:'private'})).status).toBe(400);expect(mock).not.toHaveBeenCalled();
+  const r=await post({});expect(r.status).toBe(200);expect((await r.json()).available).toBe(false);
+  expect(mock.mock.calls[0]![0]).toMatch(/\/api\/app\/visual\/context\/status$/);
+  expect(mock.mock.calls[0]![1]?.method).toBe('GET');expect(mock.mock.calls[0]![1]?.body).toBeUndefined();
+ });
+
 });
