@@ -8,9 +8,9 @@ import { LOCAL_OVERLAY_UI } from './visualLocalOverlay.js';
 import { EXCEL_FILTER_UI } from './excelFilterLocal.js';
 import { MICROPHONE_UI } from './visualMicrophoneUi.js';
 
-export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke,[switch]$InitialMicrophone,[switch]$MockScreen,[switch]$DemoFixture,[string]$ExcelFilterRequest='',[switch]$ExcelRecetteConnected)\n$ErrorActionPreference='Stop'\n$source=@'\n" + MICROPHONE_CS + "\n'@\nAdd-Type -TypeDefinition $source -ErrorAction Stop\n" + LOCAL_OVERLAY_UI + '\n' + EXCEL_FILTER_UI + '\n' + MICROPHONE_UI;
+export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke,[switch]$InitialMicrophone,[switch]$MockScreen,[switch]$DemoFixture,[string]$ExcelFilterRequest='',[switch]$ExcelRecetteConnected,[string]$ExcelOpenPath='')\n$ErrorActionPreference='Stop'\n$source=@'\n" + MICROPHONE_CS + "\n'@\nAdd-Type -TypeDefinition $source -ErrorAction Stop\n" + LOCAL_OVERLAY_UI + '\n' + EXCEL_FILTER_UI + '\n' + MICROPHONE_UI;
 
-export async function runVisualMicrophone(smoke = false, initialMicrophone = false, mockScreen = false, demoFixture = false, excelFilterRequest?:string, excelRecetteConnected=false): Promise<number> {
+export async function runVisualMicrophone(smoke = false, initialMicrophone = false, mockScreen = false, demoFixture = false, excelFilterRequest?:string, excelRecetteConnected=false,excelOpenPath?:string): Promise<number> {
   const mock = !excelFilterRequest && !demoFixture && smoke && mockScreen;
   let recipeOptions:Parameters<typeof startVisualBridge>[0]|undefined;
   if(excelRecetteConnected){
@@ -48,7 +48,7 @@ export async function runVisualMicrophone(smoke = false, initialMicrophone = fal
     if(bridge){env.TECHASSIST_VISUAL_URL=bridge.url;env.TECHASSIST_CONTEXT_URL=bridge.contextUrl;env.TECHASSIST_CONTEXT_STATUS_URL=bridge.contextStatusUrl;env.TECHASSIST_EXCEL_FILTER_URL=bridge.excelFilterUrl;env.TECHASSIST_VISUAL_SECRET=bridge.secret;}
     await writeFile(file, '\ufeff' + VISUAL_MICROPHONE_SCRIPT, { encoding: 'utf8', flag: 'wx' });
     return await new Promise<number>((resolve, reject) => {
-      const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Normal', '-File', file, ...(smoke ? ['-Smoke'] : []), ...(initialMicrophone ? ['-InitialMicrophone'] : []), ...(mock ? ['-MockScreen'] : []), ...(demoFixture ? ['-DemoFixture'] : []), ...(excelFilterRequest ? ['-ExcelFilterRequest',excelFilterRequest] : []), ...(excelRecetteConnected ? ['-ExcelRecetteConnected'] : [])], {
+      const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Normal', '-File', file, ...(smoke ? ['-Smoke'] : []), ...(initialMicrophone ? ['-InitialMicrophone'] : []), ...(mock ? ['-MockScreen'] : []), ...(demoFixture ? ['-DemoFixture'] : []), ...(excelFilterRequest ? ['-ExcelFilterRequest',excelFilterRequest] : []), ...(excelRecetteConnected ? ['-ExcelRecetteConnected'] : []), ...(excelOpenPath ? ['-ExcelOpenPath',excelOpenPath] : [])], {
         // Do not set SW_HIDE for the native interactive window.
         env, windowsHide: false, stdio: ['ignore', 'inherit', 'inherit'],
       });
