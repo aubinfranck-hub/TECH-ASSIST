@@ -27,4 +27,31 @@ describe('local visual bridge HTTP, no paid provider',()=>{
   const r=await fetch(bridge.url,{method:'POST',headers:{'Content-Type':'application/json','x-visual-local':bridge.secret},body:JSON.stringify(b)});
   expect(r.status).toBe(401);expect(mock).not.toHaveBeenCalled();
  });
+ it('requires exact reviewed metadata and accepts only proposed opaque target, without image or extra fields',async()=>{
+  const id='a'.repeat(32), body={requestId:randomUUID(),application:'excel',question:'Comment filtrer ?',controls:[{id,role:'button',label:'Filtrer'}],reviewed:true,consent:true,provider:'deepseek'};
+  const mock=vi.fn(async(_url:unknown,_init?:RequestInit)=>Response.json({kind:'target',targetId:id,text:'Commande visible.',confidence:'high'}));
+  bridge=await startVisualBridge({token:()=> 'test-install',fetchImpl:mock as typeof fetch});
+  const post=(b:unknown,secret=bridge!.secret)=>fetch(bridge!.contextUrl,{method:'POST',headers:{'Content-Type':'application/json','x-visual-local':secret},body:JSON.stringify(b)});
+  expect((await post(body,'bad')).status).toBe(403);
+  expect((await post({...body,reviewed:false})).status).toBe(400);
+  expect((await post({...body,image:'aaa'})).status).toBe(400);
+  expect((await post({...body,controls:[{...body.controls[0],value:'private'}]})).status).toBe(400);
+  expect(mock).not.toHaveBeenCalled();
+  let r=await post(body);expect(r.status).toBe(200);expect((await r.json()).targetId).toBe(id);
+  expect(mock.mock.calls[0]![0]).toMatch(/\/api\/app\/visual\/context$/);
+  expect(JSON.parse(String(mock.mock.calls[0]![1]?.body))).toEqual(body);
+  mock.mockResolvedValueOnce(Response.json({kind:'target',targetId:'b'.repeat(32),text:'Commande visible.',confidence:'high'}));
+  r=await post(body);expect(r.status).toBe(422);
+ });
+
+ it('checks pilot availability without sending context or triggering inference',async()=>{
+  const mock=vi.fn(async(_url:unknown,_init?:RequestInit)=>Response.json({available:false,code:'visual_context_pilot_unavailable'}));
+  bridge=await startVisualBridge({token:()=> 'test-install',fetchImpl:mock as typeof fetch});
+  const post=(body:unknown)=>fetch(bridge!.contextStatusUrl,{method:'POST',headers:{'Content-Type':'application/json','x-visual-local':bridge!.secret},body:JSON.stringify(body)});
+  expect((await post({question:'private'})).status).toBe(400);expect(mock).not.toHaveBeenCalled();
+  const r=await post({});expect(r.status).toBe(200);expect((await r.json()).available).toBe(false);
+  expect(mock.mock.calls[0]![0]).toMatch(/\/api\/app\/visual\/context\/status$/);
+  expect(mock.mock.calls[0]![1]?.method).toBe('GET');expect(mock.mock.calls[0]![1]?.body).toBeUndefined();
+ });
+
 });
