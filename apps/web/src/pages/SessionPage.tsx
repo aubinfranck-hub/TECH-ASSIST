@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RemotePairingPanel } from '../components/RemotePairingPanel.js';
-import { MicButton, ScreenShotButton, SpeakButton, speak, stopSpeaking, useTtsAvailable, type CapturedImage } from '../components/VoiceTools.js';
+import { ScreenShotButton, type CapturedImage } from '../components/VoiceTools.js';
+import { LocalDictation, LocalReadButton, appendDictation, stopLocalSpeech } from '../components/MobileAudio.js';
 import { api, ApiError, type SessionInfo } from '../lib/api.js';
 
 function formatRemaining(ms: number): string {
@@ -14,8 +15,8 @@ function formatRemaining(ms: number): string {
 
 export function SessionPage() {
   const [params] = useSearchParams();
-  const [code, setCode] = useState(params.get('code') ?? '');
-  const [inputCode, setInputCode] = useState(params.get('code') ?? '');
+  const [code, setCode] = useState(() => { const value = params.get('code') ?? ''; return /^\d{9}$/.test(value) ? value : ''; });
+  const [inputCode, setInputCode] = useState(() => (params.get('code') ?? '').replace(/\D/g, '').slice(0, 9));
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -26,12 +27,8 @@ export function SessionPage() {
   const [initialAiStarted, setInitialAiStarted] = useState(false);
   const [lastProcedureId, setLastProcedureId] = useState<string | null>(null);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
-  const ttsAvailable = useTtsAvailable();
-  const [autoRead, setAutoRead] = useState(() => {
-    try { return localStorage.getItem('ta_autoread') === '1'; } catch { return false; }
-  });
+  const [dictating, setDictating] = useState(false);
   const [pendingImage, setPendingImage] = useState<CapturedImage | null>(null);
-  const lastSpokenId = useRef<number | null>(null);
 
   const refresh = useCallback(async (sessionCode: string) => {
     try {
@@ -88,7 +85,7 @@ export function SessionPage() {
 
 
   async function sendTechnicianMessage(message: string) {
-    if (!session || session.mode !== 'humain' || !message.trim()) return;
+    if (!session || session.mode !== 'humain' || !message.trim() || dictating || chatLoading) return;
     setChatLoading(true);
     setChatError(null);
     try {
@@ -105,31 +102,16 @@ export function SessionPage() {
     }
   }
 
-  // Lecture automatique : seules les NOUVELLES réponses de l'IA sont lues (pas l'historique à l'ouverture de la page).
   useEffect(() => {
-    const assistant = messages.filter((m) => m.sender === 'assistant');
-    const lastId = assistant.length ? assistant[assistant.length - 1]!.id : null;
-    if (lastSpokenId.current === null) {
-      lastSpokenId.current = lastId ?? 0;
-      return;
-    }
-    if (lastId !== null && lastId > lastSpokenId.current) {
-      lastSpokenId.current = lastId;
-      if (autoRead && session) void speak(session.id, session.session_code, assistant[assistant.length - 1]!.body).catch(() => undefined);
-    }
-  }, [messages, autoRead, session]);
-
-  useEffect(() => () => stopSpeaking(), []);
-
-  function toggleAutoRead() {
-    const next = !autoRead;
-    setAutoRead(next);
-    if (!next) stopSpeaking();
-    try { localStorage.setItem('ta_autoread', next ? '1' : '0'); } catch { /* préférence facultative */ }
-  }
+    const stopWhenHidden = () => { if (document.hidden) stopLocalSpeech(); };
+    document.addEventListener('visibilitychange', stopWhenHidden);
+    window.addEventListener('pagehide', stopLocalSpeech);
+    return () => { document.removeEventListener('visibilitychange', stopWhenHidden); window.removeEventListener('pagehide', stopLocalSpeech); stopLocalSpeech(); };
+  }, []);
+  useEffect(() => { if (!session || !['created','waiting_technician','active'].includes(session.status)) stopLocalSpeech(); }, [session?.status]);
 
   async function sendChat(message: string) {
-    if (!session || session.mode !== 'ia' || !message.trim()) return;
+    if (!session || session.mode !== 'ia' || !message.trim() || dictating || chatLoading) return;
     setChatLoading(true);
     setChatError(null);
     try {
@@ -172,12 +154,14 @@ export function SessionPage() {
     return (
       <div className="ta-container flex min-h-[70vh] max-w-md items-center py-14">
         <div className="ta-card w-full p-8">
-          <p className="ta-eyebrow mb-2">Ma session</p>
-          <h1 className="mb-6 text-2xl font-bold">Rejoindre ma session</h1>
+          <img src="/logo-mark.svg" className="mb-4 h-12 w-12" alt="" />
+          <p className="ta-eyebrow mb-2">ESPACE CLIENT • TECHASSIST</p>
+          <h1 className="mb-2 text-2xl font-extrabold">Rejoindre ma session</h1>
+          <p className="mb-6 text-sm leading-6 text-slate-600">Votre assistance existante, accessible avec le numéro à neuf chiffres communiqué dans l’application.</p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              setCode(inputCode.trim());
+              if (/^\d{9}$/.test(inputCode)) setCode(inputCode);
             }}
             className="space-y-4"
           >
@@ -187,11 +171,12 @@ export function SessionPage() {
               pattern="[0-9]{9}"
               maxLength={9}
               placeholder="Code à 9 chiffres"
+              aria-label="Votre numéro d’aide"
               value={inputCode}
               onChange={(e) => setInputCode(e.target.value.replace(/\D/g, '').slice(0, 9))}
               className="ta-input text-center text-lg tracking-[0.35em]"
             />
-            <p className="text-xs text-slate-500">Le code vous est communiqué lorsque votre demande crée une session. Si vous venez de lancer une assistance, vous avez déjà été redirigé automatiquement.</p>
+            <p className="text-xs text-slate-500">Si vous n’avez pas encore de numéro d’aide, <a href="/#telecharger" className="font-semibold text-brand-700 underline">téléchargez TechAssist</a> pour démarrer votre demande.</p>
             <button type="submit" className="ta-button-primary w-full">
               Rejoindre
             </button>
@@ -217,29 +202,29 @@ export function SessionPage() {
           <div className="p-6 sm:p-8">
             <p className="text-sm font-bold text-slate-500">Que souhaitez-vous faire ?</p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <a href="/demander-aide" className="group rounded-2xl border border-brand-200 bg-brand-50 p-5 transition hover:border-brand-400 hover:shadow-md">
+              <a href="/#telecharger" className="group rounded-2xl border border-brand-200 bg-brand-50 p-5 transition hover:border-brand-400 hover:shadow-md">
                 <span className="text-2xl">🆘</span>
                 <h2 className="mt-3 font-black text-slate-950">Demander de l’aide</h2>
-                <p className="mt-1 text-sm leading-5 text-slate-600">Créer une nouvelle demande d’assistance.</p>
+                <p className="mt-1 text-sm leading-5 text-slate-600">Télécharger la version publiée pour démarrer une demande.</p>
                 <span className="mt-3 inline-block text-sm font-bold text-brand-700">Commencer →</span>
               </a>
-              <a href="/assistance" className="group rounded-2xl border border-slate-200 p-5 transition hover:border-brand-200 hover:shadow-md">
+              <a href="/#comment" className="group rounded-2xl border border-slate-200 p-5 transition hover:border-brand-200 hover:shadow-md">
                 <span className="text-2xl">💡</span>
                 <h2 className="mt-3 font-black text-slate-950">Comment ça marche ?</h2>
-                <p className="mt-1 text-sm leading-5 text-slate-600">Découvrir le parcours IA → technicien.</p>
+                <p className="mt-1 text-sm leading-5 text-slate-600">Découvrir le parcours d’assistance et de formation.</p>
                 <span className="mt-3 inline-block text-sm font-bold text-brand-700">Découvrir →</span>
               </a>
-              <a href="/telephone" className="group rounded-2xl border border-slate-200 p-5 transition hover:border-brand-200 hover:shadow-md">
+              <a href="/#telecharger" className="group rounded-2xl border border-slate-200 p-5 transition hover:border-brand-200 hover:shadow-md">
                 <span className="text-2xl">📱</span>
                 <h2 className="mt-3 font-black text-slate-950">Application Android</h2>
-                <p className="mt-1 text-sm leading-5 text-slate-600">Accéder à l’espace de l’application mobile.</p>
+                <p className="mt-1 text-sm leading-5 text-slate-600">Retrouver le téléchargement Android existant.</p>
                 <span className="mt-3 inline-block text-sm font-bold text-brand-700">Voir Android →</span>
               </a>
-              <a href="/entreprise" className="group rounded-2xl border border-slate-200 p-5 transition hover:border-brand-200 hover:shadow-md">
+              <a href="/#services" className="group rounded-2xl border border-slate-200 p-5 transition hover:border-brand-200 hover:shadow-md">
                 <span className="text-2xl">🏢</span>
-                <h2 className="mt-3 font-black text-slate-950">Espace entreprise</h2>
-                <p className="mt-1 text-sm leading-5 text-slate-600">Gérer les demandes et le parc informatique.</p>
-                <span className="mt-3 inline-block text-sm font-bold text-brand-700">Accéder →</span>
+                <h2 className="mt-3 font-black text-slate-950">Services pour les PME</h2>
+                <p className="mt-1 text-sm leading-5 text-slate-600">Découvrir les services d’assistance proposés.</p>
+                <span className="mt-3 inline-block text-sm font-bold text-brand-700">Découvrir →</span>
               </a>
             </div>
             <div className="mt-6 flex flex-wrap gap-3 border-t border-slate-200 pt-5">
@@ -324,8 +309,8 @@ export function SessionPage() {
             {messages.filter((m) => m.sender === 'client' || m.sender === 'assistant' || m.sender === 'system').map((m) => (
               <div key={m.id} className={`rounded-xl p-3 text-sm ${m.sender === 'client' ? 'ml-8 bg-brand-50 text-brand-950' : 'mr-8 bg-white text-slate-700'}`}>
                 <p className="mb-1 text-xs font-semibold text-slate-400">{m.sender === 'client' ? 'Vous' : m.sender === 'assistant' ? 'TechAssist IA' : 'TechAssist'}</p>
-                <p className="whitespace-pre-wrap leading-6">{m.body}</p>
-                {m.sender === 'assistant' && ttsAvailable && <SpeakButton sessionId={session.id} sessionCode={session.session_code} text={m.body} />}
+                <p className="whitespace-pre-wrap break-words leading-6">{m.body}</p>
+                {m.sender === 'assistant' && <LocalReadButton text={m.body} />}
               </div>
             ))}
             {messages.filter((m) => m.sender === 'client' || m.sender === 'assistant').length === 0 && (
@@ -340,26 +325,23 @@ export function SessionPage() {
               <button disabled={feedbackLoading} onClick={async () => { setFeedbackLoading(true); try { const r = await api.post<{ status: string; procedureId?: string }>('/api/sessions/' + session.id + '/ai-feedback', { sessionCode: session.session_code, procedureId: lastProcedureId ?? undefined, result: 'not_resolved' }); if (r.procedureId) setLastProcedureId(r.procedureId); await refresh(code); await refreshMessages(session); } finally { setFeedbackLoading(false); } }} className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 disabled:opacity-50">✕ Non, j’ai toujours le problème</button>
             </div>
           </div>
-          <form onSubmit={(e) => { e.preventDefault(); void sendChat(chatMessage); }} className="mt-4 flex gap-2">
+          <form onSubmit={(e) => { e.preventDefault(); void sendChat(chatMessage); }} className="mt-4 flex flex-col gap-2 sm:flex-row">
             <input
               value={chatMessage}
               onChange={(e) => setChatMessage(e.target.value)}
               disabled={chatLoading}
               placeholder="Décrivez ce qui se passe ou répondez à l'IA…"
-              className="ta-input flex-1"
+              className="ta-input min-w-0 flex-1"
+              aria-label="Votre message"
+              maxLength={2000}
             />
-            <button disabled={chatLoading || !chatMessage.trim()} className="ta-button-primary px-5">
+            <button disabled={chatLoading || dictating || !chatMessage.trim()} className="ta-button-primary px-5">
               {chatLoading ? '…' : 'Envoyer'}
             </button>
           </form>
           <div className="mt-3 flex flex-wrap items-start gap-2">
-            <MicButton disabled={chatLoading} onText={(t) => void sendChat(t)} />
-            <ScreenShotButton disabled={chatLoading} onCapture={setPendingImage} />
-            {ttsAvailable && (
-              <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
-                <input type="checkbox" checked={autoRead} onChange={toggleAutoRead} /> 🔊 Lire les réponses
-              </label>
-            )}
+            <LocalDictation disabled={chatLoading} onListening={setDictating} onDraft={t => setChatMessage(previous => appendDictation(previous,t))} />
+            <ScreenShotButton disabled={chatLoading || dictating} onCapture={setPendingImage} />
           </div>
           {pendingImage && (
             <p className="mt-2 flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-900">
@@ -382,7 +364,8 @@ export function SessionPage() {
             {messages.filter((m) => m.sender === 'client' || m.sender === 'technician' || m.sender === 'system').map((m) => (
               <div key={m.id} className={`rounded-xl p-3 text-sm ${m.sender === 'client' ? 'ml-8 bg-brand-50 text-brand-950' : 'mr-8 bg-white text-slate-700'}`}>
                 <p className="mb-1 text-xs font-semibold text-slate-400">{m.sender === 'client' ? 'Vous' : m.sender === 'technician' ? 'Technicien Tech Assist' : 'Tech Assist'}</p>
-                <p className="whitespace-pre-wrap leading-6">{m.body}</p>
+                <p className="whitespace-pre-wrap break-words leading-6">{m.body}</p>
+                {m.sender === 'technician' && <LocalReadButton text={m.body} />}
               </div>
             ))}
             {messages.filter((m) => m.sender === 'client' || m.sender === 'technician').length === 0 && (
@@ -390,18 +373,21 @@ export function SessionPage() {
             )}
           </div>
           {chatError && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{chatError}</p>}
-          <form onSubmit={(e) => { e.preventDefault(); void sendTechnicianMessage(chatMessage); }} className="mt-4 flex gap-2">
+          <form onSubmit={(e) => { e.preventDefault(); void sendTechnicianMessage(chatMessage); }} className="mt-4 flex flex-col gap-2 sm:flex-row">
             <input
               value={chatMessage}
               onChange={(e) => setChatMessage(e.target.value)}
               disabled={chatLoading}
               placeholder="Écrire au technicien…"
-              className="ta-input flex-1"
+              className="ta-input min-w-0 flex-1"
+              aria-label="Votre message"
+              maxLength={2000}
             />
-            <button disabled={chatLoading || !chatMessage.trim()} className="ta-button-primary px-5">
+            <button disabled={chatLoading || dictating || !chatMessage.trim()} className="ta-button-primary px-5">
               {chatLoading ? '…' : 'Envoyer'}
             </button>
           </form>
+          <div className="mt-3"><LocalDictation disabled={chatLoading} onListening={setDictating} onDraft={t => setChatMessage(previous => appendDictation(previous,t))} /></div>
         </div>
       )}
 

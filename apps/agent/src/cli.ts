@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { runVisualMicrophone } from './visualMicrophone.js';
 import { hostname } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { runSkill } from './agent.js';
@@ -71,6 +72,12 @@ async function main() {
     process.exit(2);
   }
 
+  // Recette visuelle isolée : avant mise à jour, raccourcis, droits admin, réseau et compte.
+  if (flag('visual-microphone') || flag('visual-assistance')) {
+    process.exitCode = await runVisualMicrophone(flag('visual-smoke'), flag('visual-microphone'), flag('visual-mock-screen'));
+    return;
+  }
+
   // Mise à jour automatique : avant tout le reste, jamais bloquante (sans Internet ou sans droits, on continue avec cette version).
   await cleanupOldVersion();
   const update = await checkForUpdate().catch(() => ({ status: 'skipped' as const, reason: 'erreur' }));
@@ -128,6 +135,20 @@ async function main() {
   }
 
   const chat = await ChatUi.start();
+  // Explicit local button, fixed executable and arguments. No arbitrary browser command.
+  let visualChild: ReturnType<typeof spawn> | undefined;
+  chat.onVisual = () => {
+    if (visualChild && visualChild.exitCode === null && !visualChild.killed) return true;
+    try {
+      const isNode = /(^|[\\/])node(\.exe)?$/i.test(process.execPath);
+      const args = isNode ? [process.argv[1]!, '--visual-assistance'] : ['--visual-assistance'];
+      visualChild = spawn(process.execPath, args, { detached: true, windowsHide: false, stdio: 'ignore' });
+      visualChild.once('error', () => { visualChild = undefined; chat.info('Impossible de lancer le guidage visuel.'); });
+      visualChild.once('close', () => { visualChild = undefined; });
+      visualChild.unref();
+      return true;
+    } catch { return false; }
+  };
   chat.showVersion(
     AGENT_VERSION,
     update.status === 'current' ? 'à jour' : update.status === 'failed' ? `mise à jour échouée : ${update.reason}` : update.status === 'skipped' ? `mise à jour non vérifiée : ${update.reason}` : undefined,

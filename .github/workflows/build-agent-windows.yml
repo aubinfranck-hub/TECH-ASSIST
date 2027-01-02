@@ -1,17 +1,23 @@
 name: Agent Windows (.exe)
 
-# Se déclenche quand le code de l'agent change sur la branche de production, ou à la main.
-# Le fichier est publié dans la release fixe « agent-latest » : le lien de téléchargement ne change jamais.
+# PR et push main fabriquent uniquement un artefact privé. La release agent-latest
+# (mise à jour globale des clients) exige un dispatch MAIN avec consentement explicite.
 on:
   push:
     branches: [main]
-    paths: ['apps/agent/**', '.github/workflows/build-agent-windows.yml']
+    paths: ['apps/agent/**', '.github/workflows/build-agent-windows.yml', 'scripts/verify-release-policy.mjs']
   pull_request:
-    paths: ['apps/agent/**', '.github/workflows/build-agent-windows.yml']
+    paths: ['apps/agent/**', '.github/workflows/build-agent-windows.yml', 'scripts/verify-release-policy.mjs']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publier agent-latest (mise à jour globale) après vérification backend'
+        type: boolean
+        required: true
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -24,7 +30,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: node scripts/verify-release-policy.mjs
       - run: npm ci --workspace apps/agent --include-workspace-root
+      - name: Son Windows (collecte COM lecture seule et non-régression)
+        run: npm run test --workspace apps/agent -- src/__tests__/sound.test.ts src/__tests__/agent.test.ts src/__tests__/sound.pwsh.test.ts
       - name: Empaqueter en un seul fichier
         shell: bash
         run: npx --yes esbuild@0.24.0 apps/agent/src/cli.ts --bundle --platform=node --format=cjs --target=node22 --outfile=agent.cjs "--define:__AGENT_VERSION__=\"${AGENT_VERSION}\""
@@ -58,6 +67,26 @@ jobs:
           code=0
           ./tech-assist-agent-console.exe --skill inconnu --no-elevate || code=$?
           test "$code" -eq 2
+      - name: Recette de la fenêtre native microphone (exécutable réel, lecture seule)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\tech-assist-agent-console.exe -ArgumentList '--visual-assistance','--visual-smoke','--visual-mock-screen' -Wait -PassThru -RedirectStandardOutput visual-out.txt -RedirectStandardError visual-err.txt
+          Get-Content visual-out.txt, visual-err.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0 -or -not (Select-String -Path visual-out.txt -Pattern 'VISUAL_MICROPHONE_SMOKE_OK' -Quiet)) { throw "Recette visuelle non validée" }
+          foreach ($s in @('microphone','audio','disk')) { if (-not (Test-Path "techassist-visual-$s.png") -or -not (Select-String -Path visual-out.txt -Pattern "VISUAL_SCENARIO_OK $s" -Quiet)) { throw "Recette du scénario $s non confirmée" } }
+          $g = Start-Process -FilePath .\tech-assist-agent.exe -ArgumentList '--visual-assistance','--visual-smoke','--visual-mock-screen' -Wait -PassThru -RedirectStandardOutput visual-gui-out.txt -RedirectStandardError visual-gui-err.txt
+          Get-Content visual-gui-out.txt, visual-gui-err.txt -ErrorAction SilentlyContinue
+          if ($g.ExitCode -ne 0 -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_MICROPHONE_SMOKE_OK' -Quiet)) { throw "Recette visuelle GUI non validée" }
+          foreach ($s in @('microphone','audio','disk')) { if (-not (Select-String -Path visual-gui-out.txt -Pattern "VISUAL_SCENARIO_OK $s" -Quiet)) { throw "Recette GUI du scénario $s non confirmée" } }
+          if (-not (Select-String -Path visual-out.txt -Pattern 'VISUAL_BRIDGE_MOCK_OK' -Quiet) -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_BRIDGE_MOCK_OK' -Quiet)) { throw 'Pont visuel mock non confirmé' }
+          if (-not (Test-Path techassist-visual-contextuel.png)) { throw 'Capture du guidage contextuel simulé absente' }
+          if (-not (Select-String -Path visual-out.txt -Pattern 'VISUAL_UTF8_BRANDING_OK' -Quiet) -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_UTF8_BRANDING_OK' -Quiet)) { throw 'UTF8 ou branding client non confirmé' }
+          if (-not (Test-Path techassist-visual-compact.png) -or -not (Select-String -Path visual-out.txt -Pattern 'VISUAL_DESIGN_OK' -Quiet) -or -not (Select-String -Path visual-gui-out.txt -Pattern 'VISUAL_DESIGN_OK' -Quiet)) { throw 'Panneau design/compact non confirmé' }
+          foreach ($log in @('visual-out.txt','visual-gui-out.txt')) {
+            if (@(Select-String -Path $log -Pattern '^APP_GUIDE_OK ').Count -ne 9 -or -not (Select-String -Path $log -Pattern '^APP_HANDOFF_NO_NETWORK_OK$' -Quiet) -or -not (Select-String -Path $log -Pattern '^APP_TEXT_DRAFT_OK$' -Quiet)) { throw 'Guides applications non confirmés' }
+          }
+          if (-not (Test-Path techassist-visual-applications.png)) { throw 'Capture applications absente' }
+          Set-Content -Path 'Ouvrir-Assistance-Visuelle.cmd' -Encoding ASCII -Value '@echo off','"%~dp0tech-assist-agent-console.exe" --visual-assistance','if errorlevel 1 pause'
       # Manifeste lu par les agents installés : version + empreinte SHA-256 de chaque .exe (vérifiée avant tout remplacement).
       - name: Manifeste de mise à jour
         shell: bash
@@ -68,8 +97,61 @@ jobs:
           fs.writeFileSync('latest.json',JSON.stringify({version:process.env.AGENT_VERSION,files:{'tech-assist-agent.exe':{sha256:h('tech-assist-agent.exe')},'tech-assist-agent-console.exe':{sha256:h('tech-assist-agent-console.exe')}}},null,2));
           "
           cat latest.json
-      - name: Publier
-        if: github.event_name != 'pull_request'
+      - name: Artefact privé de chaque build (pas une publication)
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-techassist-publication-recette
+          path: |
+            tech-assist-agent.exe
+            tech-assist-agent-console.exe
+            latest.json
+            Ouvrir-Assistance-Visuelle.cmd
+            techassist-visual-microphone.png
+            techassist-visual-audio.png
+            techassist-visual-disk.png
+            techassist-visual-contextuel.png
+            techassist-visual-compact.png
+            techassist-visual-applications.png
+          if-no-files-found: error
+      - name: Captures natives légères (CI uniquement)
+        uses: actions/upload-artifact@v4
+        with:
+          name: techassist-design-captures
+          path: techassist-visual-*.png
+          if-no-files-found: error
+  publish:
+    # Défense en profondeur : ni PR, ni push main, ni dispatch sur une autre branche.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true
+    needs: build
+    concurrency:
+      group: techassist-agent-latest-publication
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-techassist-publication-recette
+      - name: Vérifier le manifeste et les deux binaires
+        run: |
+          node -e "const fs=require('fs'),c=require('crypto');const m=JSON.parse(fs.readFileSync('latest.json','utf8'));if(!/^0\\.1\\.\\d+$/.test(m.version))throw Error('Version invalide');for(const n of ['tech-assist-agent.exe','tech-assist-agent-console.exe'])if(c.createHash('sha256').update(fs.readFileSync(n)).digest('hex')!==m.files[n]?.sha256)throw Error('Hash invalide');"
+      - name: Refuser publication d'une version égale ou plus ancienne
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir previous
+          gh release download agent-latest --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir previous
+          node scripts/verify-release-policy.mjs --compare latest.json previous/latest.json
+      - name: Publication globale explicitement autorisée
+        # Le même garde est volontairement répété sur l'étape qui écrit la release.
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: agent-latest

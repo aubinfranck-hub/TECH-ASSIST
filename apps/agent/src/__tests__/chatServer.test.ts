@@ -418,3 +418,20 @@ describe('ChatUi — passage de main et fermeture', () => {
     await ui.close(); // idempotent
   });
 });
+
+describe('ChatUi — accès au guidage visuel',()=>{
+ it('affiche le bouton et ouvre seulement sur geste local authentifié',async()=>{
+  const ui=await start();let count=0;ui.onVisual=()=>{count++;return true;};
+  const page=(await http(ui)).body;expect(page).toContain('id="visual-assist"');expect(page).toContain('id="welcome-visual"');expect(page).toContain('Un produit NTIC STRATEGY');
+  expect((await post(ui,'/visual',{}, {token:'fake'})).status).toBe(403);
+  expect((await post(ui,'/visual',{}, {headers:{Origin:'https://evil.example'}})).status).toBe(403);
+  expect((await post(ui,'/visual',{command:'arbitrary'})).status).toBe(400);
+  expect(count).toBe(0);
+  expect((await post(ui,'/visual',{})).status).toBe(202);expect(count).toBe(1);
+ });
+ it('refuse si callback absent ou session passée au technicien',async()=>{
+  const ui=await start();expect((await post(ui,'/visual',{})).status).toBe(409);
+  ui.onVisual=()=>true;ui.requestHandoff();
+  expect((await post(ui,'/visual',{})).status).toBe(409);
+ });
+});

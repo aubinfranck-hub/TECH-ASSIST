@@ -1,0 +1,33 @@
+name: TechAssist - recette visuelle du site
+on:
+  pull_request:
+    paths: ['apps/web/**', '.github/workflows/product-site-ci.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VITE_API_BASE_URL: http://127.0.0.1:4000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: node scripts/verify-release-policy.mjs
+      - run: npm ci
+      - run: npm run build --workspace apps/web
+      - name: Chromium isolated test dependency
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ta-browser" playwright@1.51.1 --ignore-scripts --no-audit --no-fund
+          node "$RUNNER_TEMP/ta-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Recette Windows desktop et mobile simulé
+        run: TA_PLAYWRIGHT_MODULE="$RUNNER_TEMP/ta-browser/node_modules/playwright/index.mjs" node apps/web/scripts/product-site-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: techassist-site-captures
+          path: site-captures/*.png
+          if-no-files-found: warn
