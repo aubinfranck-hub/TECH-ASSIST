@@ -1,0 +1,35 @@
+import {describe,expect,it} from 'vitest';
+import {LOCAL_OVERLAY_UI} from '../visualLocalOverlay.js';
+describe('local UIA guide boundaries',()=>{
+ it('has no global keyboard/mouse injection or provider transport',()=>{
+  expect(LOCAL_OVERLAY_UI).not.toMatch(/SendKeys|SetCursorPos|mouse_event|SetValue\(|SetForegroundWindow|Invoke-WebRequest|Invoke-RestMethod|https?:\/\//i);
+  expect(LOCAL_OVERLAY_UI).toContain('FromHandle');
+  expect(LOCAL_OVERLAY_UI).toContain('GetRuntimeId');
+  expect(LOCAL_OVERLAY_UI).toContain('IsPassword');
+ });
+ it('validates selected exact window, element, foreground and occlusion',()=>{
+  expect(LOCAL_OVERLAY_UI).toContain('pid==w.Pid&&Title(h)==w.Title');
+  expect(LOCAL_OVERLAY_UI).toContain('Foreground($win)');
+  expect(LOCAL_OVERLAY_UI).toContain('AtPoint($win');
+  expect(LOCAL_OVERLAY_UI).toContain('Élément modifié : repère arrêté.');
+ });
+ it('has one bounded invocation and requires CI, explicit demo or confirmation plus exact owned fixture identity',()=>{
+  expect(LOCAL_OVERLAY_UI.match(/\.Invoke\(\)/g)).toHaveLength(1);
+  expect(LOCAL_OVERLAY_UI).toContain("$env:GITHUB_ACTIONS -ne 'true' -or $env:CI -ne 'true'");
+  expect(LOCAL_OVERLAY_UI).toContain('$window.Pid -ne $proc.Id');
+  expect(LOCAL_OVERLAY_UI).toContain('$fresh.Rid -ne $element.Rid');
+  expect(LOCAL_OVERLAY_UI).toContain('CI fixture target refused.');
+  expect(LOCAL_OVERLAY_UI).toContain('Fixture action not authorized.');
+  expect(LOCAL_OVERLAY_UI).toContain('Confirmer cette action fictive');
+  expect(LOCAL_OVERLAY_UI).toContain('FixtureArea($win');
+  expect(LOCAL_OVERLAY_UI).toContain('Capture finale non isolée.');
+  expect(LOCAL_OVERLAY_UI).toContain('techassist-visual-overlay-result.png');
+ });
+ it('captures only the fixture in CI and stops with Escape or visible button',()=>{
+  expect(LOCAL_OVERLAY_UI.match(/CopyFromScreen/g)).toHaveLength(2);
+  expect(LOCAL_OVERLAY_UI).toContain("$env:GITHUB_ACTIONS -eq 'true' -and $env:CI -eq 'true'");
+  expect(LOCAL_OVERLAY_UI).toContain('TECHASSIST FIXTURE UIA');
+  expect(LOCAL_OVERLAY_UI).toContain('Arrêter le repère');
+  expect(LOCAL_OVERLAY_UI).toContain('Escape()');
+ });
+});
