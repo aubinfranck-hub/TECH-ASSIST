@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RemotePairingPanel } from '../components/RemotePairingPanel.js';
-import { MicButton, ScreenShotButton, SpeakButton, speak, stopSpeaking, useTtsAvailable, type CapturedImage } from '../components/VoiceTools.js';
+import { ScreenShotButton, type CapturedImage } from '../components/VoiceTools.js';
+import { LocalDictation, LocalReadButton, appendDictation, stopLocalSpeech } from '../components/MobileAudio.js';
 import { api, ApiError, type SessionInfo } from '../lib/api.js';
 
 function formatRemaining(ms: number): string {
@@ -26,12 +27,8 @@ export function SessionPage() {
   const [initialAiStarted, setInitialAiStarted] = useState(false);
   const [lastProcedureId, setLastProcedureId] = useState<string | null>(null);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
-  const ttsAvailable = useTtsAvailable();
-  const [autoRead, setAutoRead] = useState(() => {
-    try { return localStorage.getItem('ta_autoread') === '1'; } catch { return false; }
-  });
+  const [dictating, setDictating] = useState(false);
   const [pendingImage, setPendingImage] = useState<CapturedImage | null>(null);
-  const lastSpokenId = useRef<number | null>(null);
 
   const refresh = useCallback(async (sessionCode: string) => {
     try {
@@ -88,7 +85,7 @@ export function SessionPage() {
 
 
   async function sendTechnicianMessage(message: string) {
-    if (!session || session.mode !== 'humain' || !message.trim()) return;
+    if (!session || session.mode !== 'humain' || !message.trim() || dictating || chatLoading) return;
     setChatLoading(true);
     setChatError(null);
     try {
@@ -105,31 +102,15 @@ export function SessionPage() {
     }
   }
 
-  // Lecture automatique : seules les NOUVELLES réponses de l'IA sont lues (pas l'historique à l'ouverture de la page).
   useEffect(() => {
-    const assistant = messages.filter((m) => m.sender === 'assistant');
-    const lastId = assistant.length ? assistant[assistant.length - 1]!.id : null;
-    if (lastSpokenId.current === null) {
-      lastSpokenId.current = lastId ?? 0;
-      return;
-    }
-    if (lastId !== null && lastId > lastSpokenId.current) {
-      lastSpokenId.current = lastId;
-      if (autoRead && session) void speak(session.id, session.session_code, assistant[assistant.length - 1]!.body).catch(() => undefined);
-    }
-  }, [messages, autoRead, session]);
-
-  useEffect(() => () => stopSpeaking(), []);
-
-  function toggleAutoRead() {
-    const next = !autoRead;
-    setAutoRead(next);
-    if (!next) stopSpeaking();
-    try { localStorage.setItem('ta_autoread', next ? '1' : '0'); } catch { /* préférence facultative */ }
-  }
+    const stopWhenHidden = () => { if (document.hidden) stopLocalSpeech(); };
+    document.addEventListener('visibilitychange', stopWhenHidden);
+    return () => { document.removeEventListener('visibilitychange', stopWhenHidden); stopLocalSpeech(); };
+  }, []);
+  useEffect(() => { if (!session || !['created','waiting_technician','active'].includes(session.status)) stopLocalSpeech(); }, [session?.status]);
 
   async function sendChat(message: string) {
-    if (!session || session.mode !== 'ia' || !message.trim()) return;
+    if (!session || session.mode !== 'ia' || !message.trim() || dictating || chatLoading) return;
     setChatLoading(true);
     setChatError(null);
     try {
@@ -327,8 +308,8 @@ export function SessionPage() {
             {messages.filter((m) => m.sender === 'client' || m.sender === 'assistant' || m.sender === 'system').map((m) => (
               <div key={m.id} className={`rounded-xl p-3 text-sm ${m.sender === 'client' ? 'ml-8 bg-brand-50 text-brand-950' : 'mr-8 bg-white text-slate-700'}`}>
                 <p className="mb-1 text-xs font-semibold text-slate-400">{m.sender === 'client' ? 'Vous' : m.sender === 'assistant' ? 'TechAssist IA' : 'TechAssist'}</p>
-                <p className="whitespace-pre-wrap leading-6">{m.body}</p>
-                {m.sender === 'assistant' && ttsAvailable && <SpeakButton sessionId={session.id} sessionCode={session.session_code} text={m.body} />}
+                <p className="whitespace-pre-wrap break-words leading-6">{m.body}</p>
+                {m.sender === 'assistant' && <LocalReadButton text={m.body} />}
               </div>
             ))}
             {messages.filter((m) => m.sender === 'client' || m.sender === 'assistant').length === 0 && (
@@ -343,26 +324,23 @@ export function SessionPage() {
               <button disabled={feedbackLoading} onClick={async () => { setFeedbackLoading(true); try { const r = await api.post<{ status: string; procedureId?: string }>('/api/sessions/' + session.id + '/ai-feedback', { sessionCode: session.session_code, procedureId: lastProcedureId ?? undefined, result: 'not_resolved' }); if (r.procedureId) setLastProcedureId(r.procedureId); await refresh(code); await refreshMessages(session); } finally { setFeedbackLoading(false); } }} className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 disabled:opacity-50">✕ Non, j’ai toujours le problème</button>
             </div>
           </div>
-          <form onSubmit={(e) => { e.preventDefault(); void sendChat(chatMessage); }} className="mt-4 flex gap-2">
+          <form onSubmit={(e) => { e.preventDefault(); void sendChat(chatMessage); }} className="mt-4 flex flex-col gap-2 sm:flex-row">
             <input
               value={chatMessage}
               onChange={(e) => setChatMessage(e.target.value)}
               disabled={chatLoading}
               placeholder="Décrivez ce qui se passe ou répondez à l'IA…"
-              className="ta-input flex-1"
+              className="ta-input min-w-0 flex-1"
+              aria-label="Votre message"
+              maxLength={2000}
             />
-            <button disabled={chatLoading || !chatMessage.trim()} className="ta-button-primary px-5">
+            <button disabled={chatLoading || dictating || !chatMessage.trim()} className="ta-button-primary px-5">
               {chatLoading ? '…' : 'Envoyer'}
             </button>
           </form>
           <div className="mt-3 flex flex-wrap items-start gap-2">
-            <MicButton disabled={chatLoading} onText={(t) => void sendChat(t)} />
-            <ScreenShotButton disabled={chatLoading} onCapture={setPendingImage} />
-            {ttsAvailable && (
-              <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
-                <input type="checkbox" checked={autoRead} onChange={toggleAutoRead} /> 🔊 Lire les réponses
-              </label>
-            )}
+            <LocalDictation disabled={chatLoading} onListening={setDictating} onDraft={t => setChatMessage(previous => appendDictation(previous,t))} />
+            <ScreenShotButton disabled={chatLoading || dictating} onCapture={setPendingImage} />
           </div>
           {pendingImage && (
             <p className="mt-2 flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-900">
@@ -385,7 +363,8 @@ export function SessionPage() {
             {messages.filter((m) => m.sender === 'client' || m.sender === 'technician' || m.sender === 'system').map((m) => (
               <div key={m.id} className={`rounded-xl p-3 text-sm ${m.sender === 'client' ? 'ml-8 bg-brand-50 text-brand-950' : 'mr-8 bg-white text-slate-700'}`}>
                 <p className="mb-1 text-xs font-semibold text-slate-400">{m.sender === 'client' ? 'Vous' : m.sender === 'technician' ? 'Technicien Tech Assist' : 'Tech Assist'}</p>
-                <p className="whitespace-pre-wrap leading-6">{m.body}</p>
+                <p className="whitespace-pre-wrap break-words leading-6">{m.body}</p>
+                {m.sender === 'technician' && <LocalReadButton text={m.body} />}
               </div>
             ))}
             {messages.filter((m) => m.sender === 'client' || m.sender === 'technician').length === 0 && (
@@ -393,18 +372,21 @@ export function SessionPage() {
             )}
           </div>
           {chatError && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{chatError}</p>}
-          <form onSubmit={(e) => { e.preventDefault(); void sendTechnicianMessage(chatMessage); }} className="mt-4 flex gap-2">
+          <form onSubmit={(e) => { e.preventDefault(); void sendTechnicianMessage(chatMessage); }} className="mt-4 flex flex-col gap-2 sm:flex-row">
             <input
               value={chatMessage}
               onChange={(e) => setChatMessage(e.target.value)}
               disabled={chatLoading}
               placeholder="Écrire au technicien…"
-              className="ta-input flex-1"
+              className="ta-input min-w-0 flex-1"
+              aria-label="Votre message"
+              maxLength={2000}
             />
-            <button disabled={chatLoading || !chatMessage.trim()} className="ta-button-primary px-5">
+            <button disabled={chatLoading || dictating || !chatMessage.trim()} className="ta-button-primary px-5">
               {chatLoading ? '…' : 'Envoyer'}
             </button>
           </form>
+          <div className="mt-3"><LocalDictation disabled={chatLoading} onListening={setDictating} onDraft={t => setChatMessage(previous => appendDictation(previous,t))} /></div>
         </div>
       )}
 
