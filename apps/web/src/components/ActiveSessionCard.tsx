@@ -19,7 +19,8 @@ export interface MySession {
 
 interface Credentials {
   remotePeerId: string;
-  remotePassword: string;
+  remotePassword: string | null;
+  manual?: boolean;
 }
 
 /** Identifiants de la prise en main à distance, une fois le client d'accord. */
@@ -29,11 +30,8 @@ function TechnicianSetup() {
 }
 
 /** Message prêt à envoyer : dit au client, pas à pas, comment partager son écran (la marche à suivre dépend d'où il vient). */
-export function shareInstructions(platform: string): string {
-  if (platform === 'windows') {
-    return "Bonjour, pour que je voie votre écran et vous aide directement : 1) dans la fenêtre Tech Assist sur votre PC, répondez « Oui » quand on vous propose de partager l'écran ; 2) quand une fenêtre RustDesk s'affiche, cliquez sur « Accepter ». Je reste avec vous.";
-  }
-  return "Bonjour, pour que je voie votre écran et vous aide directement : 1) sur cette page, cliquez sur « Préparer mon ordinateur » puis ouvrez le fichier téléchargé (acceptez la demande de Windows) ; 2) cliquez sur « J'autorise le partage d'écran », puis sur « J'autorise le technicien à prendre le contrôle » ; 3) quand une fenêtre RustDesk s'affiche, cliquez sur « Accepter ». Je reste avec vous.";
+export function shareInstructions(_platform: string): string {
+  return "Ouvrez votre dossier TechAssist avec votre code de session. Dans Contrôle à distance, ouvrez RustDesk en mode approbation par clic, sans accès permanent, saisissez uniquement votre ID et autorisez-moi à demander la connexion. Vous pouvez refuser et déconnecter à tout moment.";
 }
 
 export function RemoteAccess({ sessionId, controlGranted, android = false, platform = 'web', showTool = true }: { sessionId: string; controlGranted: boolean; android?: boolean; platform?: string; showTool?: boolean }) {
@@ -49,31 +47,25 @@ export function RemoteAccess({ sessionId, controlGranted, android = false, platf
   }
   const [credentials, setCredentials] = useState<Credentials | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+
   const [copied, setCopied] = useState<string | null>(null);
 
-  async function loadCredentials() {
-    setLoading(true);
-    setError(null);
-    try {
-      setCredentials(await api.get<Credentials>(`/api/technician/sessions/${sessionId}/remote-credentials`));
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erreur.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
   useEffect(() => {
-    if (!controlGranted || credentials) return;
-    void loadCredentials();
-    const retry = window.setInterval(() => {
-      if (!credentials && !loading) void loadCredentials();
-    }, 2500);
-    // Si l'autorisation arrive avant l'appairage, on réessaie automatiquement
-    // jusqu'à ce que le poste distant soit prêt.
-    return () => window.clearInterval(retry);
-  }, [controlGranted, credentials, loading]);
+    let live = true;
+    setCredentials(null);
+    if (!controlGranted) return;
+    const refresh = async () => {
+      try {
+        const result = await api.get<Credentials>(`/api/technician/sessions/${sessionId}/remote-credentials`);
+        if (live) { setCredentials(result); setError(null); }
+      } catch (err) {
+        if (live) { setCredentials(null); setError(err instanceof ApiError ? err.message : 'Connexion indisponible.'); }
+      }
+    };
+    void refresh();
+    const retry = window.setInterval(() => void refresh(), 2500);
+    return () => { live = false; window.clearInterval(retry); };
+  }, [controlGranted, sessionId]);
 
   async function copy(value: string, label: string) {
     try {
@@ -93,7 +85,7 @@ export function RemoteAccess({ sessionId, controlGranted, android = false, platf
           <p>Guidez-le par la discussion : l'écran « Contrôle à distance » de son application lui demande son identifiant RustDesk.</p>
         ) : (
           <>
-            <p>Envoyez-lui la marche à suivre (un clic). Dès qu'il aura accepté, l'identifiant et le mot de passe apparaîtront ici tout seuls.</p>
+            <p>Envoyez-lui la marche à suivre (un clic). Dès qu'il aura accepté, l’identifiant apparaîtra ici.</p>
             <button type="button" disabled={asked === 'sending' || asked === 'sent'} onClick={() => void askClient()} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60">
               {asked === 'sent' ? '✓ Instructions envoyées au client' : asked === 'sending' ? 'Envoi…' : 'Envoyer au client comment partager son écran'}
             </button>
@@ -106,36 +98,36 @@ export function RemoteAccess({ sessionId, controlGranted, android = false, platf
   return (
     <div className="space-y-2">
       {showTool && <TechnicianSetup />}
-      {loading && !credentials && <p className="rounded-xl bg-brand-50 p-3 text-sm font-semibold text-brand-800">Connexion autorisée. Préparation de la prise en main…</p>}
+      {!error && !credentials && <p className="rounded-xl bg-brand-50 p-3 text-sm font-semibold text-brand-800">Connexion autorisée. Préparation de la prise en main…</p>}
       {error && <p className="text-sm text-red-600">{error}</p>}
       {credentials && (
         <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
           <div>
-            <p className="font-black text-emerald-950">✓ Connexion distante prête</p>
-            <p className="mt-1 text-xs leading-5 text-emerald-800">Le client a autorisé le contrôle. Ouvrez RustDesk pour afficher son écran.</p>
+            <p className="font-black text-emerald-950">✓ Autorisation de demander la connexion</p>
+            <p className="mt-1 text-xs leading-5 text-emerald-800">Ouvrez RustDesk, connectez-vous à l’ID et attendez le clic « Accepter » du client. Ce statut ne confirme pas la connexion.</p>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
             <button type="button" onClick={() => void copy(credentials.remotePeerId, 'id')} className="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-left text-xs">
               <span className="block text-slate-500">ID RustDesk</span>
               <span className="font-mono font-black text-slate-900">{copied === 'id' ? '✓ Copié' : credentials.remotePeerId}</span>
             </button>
-            <button type="button" onClick={() => void copy(credentials.remotePassword, 'password')} className="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-left text-xs">
+            {credentials.remotePassword && <button type="button" onClick={() => void copy(credentials.remotePassword!, 'password')} className="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-left text-xs">
               <span className="block text-slate-500">Mot de passe</span>
               <span className="font-mono font-black text-slate-900">{copied === 'password' ? '✓ Copié' : credentials.remotePassword}</span>
-            </button>
+            </button>}
           </div>
           {!android && (
             <a
-              href={`rustdesk://connection/new/${encodeURIComponent(credentials.remotePeerId)}?password=${encodeURIComponent(credentials.remotePassword)}`}
+              href={`rustdesk://connection/new/${encodeURIComponent(credentials.remotePeerId)}`}
               className="ta-button-primary w-full"
             >
-              🚀 Ouvrir RustDesk et voir l’écran
+              Ouvrir RustDesk (attendre l’accord)
             </a>
           )}
           <p className="text-xs leading-5 text-slate-600">
             {android
-              ? "Pour Android, ouvrez RustDesk côté technicien et utilisez l’ID ci-dessus. Le téléphone doit avoir autorisé le partage/contrôle."
-              : "Si rien ne s’ouvre, RustDesk n’est probablement pas installé ou votre poste n’a pas encore enregistré le protocole rustdesk://. Installez/configurez RustDesk une seule fois."}
+              ? "Pour Android, ouvrez RustDesk côté technicien et utilisez l’ID ci-dessus. Le téléphone doit confirmer le partage/contrôle."
+              : "Si rien ne s’ouvre, RustDesk n’est probablement pas installé ou votre poste n’a pas encore enregistré le protocole rustdesk://. Ouvrez RustDesk manuellement et recopiez l’ID. Si le client révoque son accord, fermez immédiatement votre connexion."}
           </p>
         </div>
       )}

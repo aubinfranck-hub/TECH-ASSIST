@@ -10,6 +10,8 @@ import { expireOverdueSessions } from '../utils/sessionClock.js';
 import { decryptSecret, encryptSecret } from '../utils/crypto.js';
 
 export const remoteRouter = Router();
+const manualPairSchema = z.object({ sessionCode: z.string().regex(/^\d{9}$/), remotePeerId: z.string().trim().regex(/^\d{6,12}$/), consent: z.literal(true) });
+const manualRevokeSchema = z.object({ sessionCode: z.string().regex(/^\d{9}$/) });
 
 // Le code de session est un secret temporaire : cette limite empêche de le
 // deviner à grande échelle. Elle couvre aussi le jeton d'appairage émis après
@@ -148,6 +150,38 @@ remoteRouter.post('/sessions/:id/pair', remotePairLimiter, validateBody(pairSche
   res.status(201).json({ session: rows[0] });
 });
 
+/**
+ * Prise en main personnalisée (RustDesk en mode « clic » uniquement).
+ * Aucun mot de passe n'est demandé ni enregistré. Le client accepte
+ * séparément chaque connexion dans la fenêtre de RustDesk.
+ */
+remoteRouter.post('/sessions/:id/manual-pair', remotePairLimiter, validateBody(manualPairSchema), async (req, res) => {
+  await expireOverdueSessions(pool);
+  const { sessionCode, remotePeerId } = req.body as z.infer<typeof manualPairSchema>;
+  const { rows } = await pool.query(
+    `UPDATE sessions SET remote_peer_id = $3, remote_password_encrypted = NULL, remote_paired_at = now(),
+       consent_screen_at = now(), consent_control_at = now()
+     WHERE id = $1 AND session_code = $2 AND mode = 'humain' AND human_included = TRUE
+       AND kind = 'assistance' AND status = 'active' AND technician_id IS NOT NULL
+     RETURNING id`,
+    [req.params.id, sessionCode, remotePeerId],
+  );
+  if (!rows[0]) return res.status(409).json({ error: "Session indisponible : attendez votre technicien ou vérifiez le code." });
+  await logAudit(pool, { actorType: 'client', sessionId: req.params.id, action: 'session.manual_remote_authorized' });
+  res.status(201).json({ shared: true });
+});
+
+remoteRouter.post('/sessions/:id/manual-revoke', remotePairLimiter, validateBody(manualRevokeSchema), async (req, res) => {
+  const { rows } = await pool.query(
+    `UPDATE sessions SET remote_peer_id = NULL, remote_password_encrypted = NULL, remote_paired_at = NULL,
+       consent_screen_at = NULL, consent_control_at = NULL WHERE id = $1 AND session_code = $2 RETURNING id`,
+    [req.params.id, req.body.sessionCode],
+  );
+  if (!rows[0]) return res.status(403).json({ error: 'Code de session invalide' });
+  await logAudit(pool, { actorType: 'client', sessionId: req.params.id, action: 'session.manual_remote_revoked' });
+  res.json({ revoked: true });
+});
+
 remoteRouter.get('/technician/sessions/:id/remote-credentials', requireAuth('technician', 'admin'), async (req, res) => {
   await expireOverdueSessions(pool);
   const { rows } = await pool.query(
@@ -158,9 +192,10 @@ remoteRouter.get('/technician/sessions/:id/remote-credentials', requireAuth('tec
   if (!session) return res.status(404).json({ error: 'Session introuvable' });
 
   const isAssignedTechnician = session.technician_id === req.auth!.sub;
-  if (req.auth!.role !== 'admin' && !isAssignedTechnician) return res.status(403).json({ error: 'Cette session est assignée à un autre technicien' });
+  if (!isAssignedTechnician) return res.status(403).json({ error: 'Cette session est assignée à un autre technicien' });
+  if (session.status !== 'active') return res.status(409).json({ error: 'Session terminée ou non assignée' });
   if (!session.consent_control_at) return res.status(403).json({ error: "Le client n'a pas encore autorisé le contrôle" });
-  if (!session.remote_peer_id || !session.remote_password_encrypted) return res.status(409).json({ error: "Le client n'a pas encore appairé son outil" });
+  if (!session.remote_peer_id) return res.status(409).json({ error: "Le client n'a pas encore appairé son outil" });
 
   await logAudit(pool, {
     actorType: 'technician',
@@ -169,8 +204,10 @@ remoteRouter.get('/technician/sessions/:id/remote-credentials', requireAuth('tec
     action: 'session.remote_credentials_viewed',
   });
 
+  res.set('Cache-Control', 'no-store');
   res.json({
     remotePeerId: session.remote_peer_id,
-    remotePassword: decryptSecret(session.remote_password_encrypted),
+    remotePassword: session.remote_password_encrypted ? decryptSecret(session.remote_password_encrypted) : null,
+    manual: !session.remote_password_encrypted,
   });
 });
