@@ -36,7 +36,7 @@ describe('local UIA guide boundaries',()=>{
   expect(LOCAL_OVERLAY_UI).not.toContain('ValuePattern');
  });
  it('captures only the fixture in CI and stops with Escape or visible button',()=>{
-  expect(LOCAL_OVERLAY_UI.match(/CopyFromScreen/g)).toHaveLength(2);
+  expect(LOCAL_OVERLAY_UI.match(/CopyFromScreen/g)).toHaveLength(3);
   expect(LOCAL_OVERLAY_UI).toContain("$env:GITHUB_ACTIONS -eq 'true' -and $env:CI -eq 'true'");
   expect(LOCAL_OVERLAY_UI).toContain('TECHASSIST FIXTURE UIA');
   expect(LOCAL_OVERLAY_UI).toContain('Arrêter le repère');
@@ -51,6 +51,8 @@ describe('local UIA guide boundaries',()=>{
   expect(LOCAL_OVERLAY_UI).toContain('$cancel.Cancel()');
   expect(LOCAL_OVERLAY_UI).toContain('Réévaluation demandée.');
   expect(LOCAL_OVERLAY_UI).toContain('VISUAL_AI_CONTEXT_REEVALUATION_OK');
+  expect(LOCAL_OVERLAY_UI).toContain('Recette contextuelle non autorisée.');
+  expect(LOCAL_OVERLAY_UI).toContain('techassist-visual-context-recette-result.png');
  });
 
 });

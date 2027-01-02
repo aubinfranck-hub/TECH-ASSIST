@@ -1,0 +1,71 @@
+name: Context recipe isolated Docker + exact source
+on:
+  pull_request:
+    paths:
+      - 'apps/api/**'
+      - 'Dockerfile.context-recette'
+      - 'compose.context-recette.yml'
+      - 'scripts/context-recette-smoke.mjs'
+      - '.github/workflows/context-recette-ci.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Exact tracked source archive
+        run: |
+          git archive --format=tar.gz HEAD > context-recette-source.tar.gz
+          sha256sum context-recette-source.tar.gz > context-recette-source.tar.gz.sha256
+          git rev-parse HEAD > context-recette-source.commit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: context-recette-source
+          path: |
+            context-recette-source.tar.gz
+            context-recette-source.tar.gz.sha256
+            context-recette-source.commit
+          if-no-files-found: error
+      - name: Isolated fixture configuration mock only
+        run: |
+          umask 077
+          dbpass="$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          printf 'POSTGRES_PASSWORD=%s\n' "$dbpass" > "$RUNNER_TEMP/context-db.env"
+          printf 'DATABASE_URL=postgres://context_recette:%s@context-db:5432/techassist_context_recette\nJWT_SECRET=%s\nCONTEXT_RECETTE_PROVIDER=mock\nVISUAL_AI_ENABLED=true\nVISUAL_CONTEXT_AI_ENABLED=true\nDEEPSEEK_API_KEY=mock-deepseek\nVISUAL_DEEPSEEK_MODEL=deepseek-flash\n' "$dbpass" "$jwt" > "$RUNNER_TEMP/context-api.env"
+          echo "CONTEXT_RECETTE_DB_ENV=$RUNNER_TEMP/context-db.env" >> "$GITHUB_ENV"
+          echo "CONTEXT_RECETTE_API_ENV=$RUNNER_TEMP/context-api.env" >> "$GITHUB_ENV"
+      - name: Build, migrate, seed
+        run: |
+          docker compose -f compose.context-recette.yml up -d --build --wait
+          umask 077
+          docker compose -f compose.context-recette.yml exec -T context-api node apps/api/dist/contextRecetteSeed.js > "$RUNNER_TEMP/context.token"
+      - name: Real HTTP, two synthetic attempts, shared budget and forbidden routes
+        run: |
+          curl -fsS http://127.0.0.1:18797/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18797/api/app/register)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18797/api/app/visual/analyze)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18797/api/app/visual/context)" = 401
+          node scripts/context-recette-smoke.mjs --reject-nonfixture step1 "$RUNNER_TEMP/context.token"
+          node scripts/context-recette-smoke.mjs --confirm-mock step1 "$RUNNER_TEMP/context.token"
+          node scripts/context-recette-smoke.mjs --confirm-mock step2 "$RUNNER_TEMP/context.token"
+          node scripts/context-recette-smoke.mjs --expect-budget step1 "$RUNNER_TEMP/context.token"
+          docker compose -f compose.context-recette.yml restart context-api
+          docker compose -f compose.context-recette.yml up -d --wait
+          node scripts/context-recette-smoke.mjs --expect-budget step2 "$RUNNER_TEMP/context.token"
+      - name: Mode off without resetting persistent audit
+        run: |
+          sed -i 's/CONTEXT_RECETTE_PROVIDER=mock/CONTEXT_RECETTE_PROVIDER=off/;s/VISUAL_CONTEXT_AI_ENABLED=true/VISUAL_CONTEXT_AI_ENABLED=false/;/^DEEPSEEK_API_KEY=/d' "$RUNNER_TEMP/context-api.env"
+          docker compose -f compose.context-recette.yml up -d --force-recreate --wait context-api
+          curl -fsS http://127.0.0.1:18797/health | grep '"mode":"off"'
+          curl -fsS http://127.0.0.1:18797/health | grep '"remaining":0'
+      - name: Stop only isolated recipe
+        if: always()
+        run: |
+          docker compose -f compose.context-recette.yml logs --tail=80 context-api || true
+          docker compose -f compose.context-recette.yml down -v || true
+          rm -f "$RUNNER_TEMP/context-db.env" "$RUNNER_TEMP/context-api.env" "$RUNNER_TEMP/context.token"

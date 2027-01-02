@@ -1,0 +1,48 @@
+name: techassist-context-recette
+services:
+  context-db:
+    image: postgres:16
+    env_file:
+      - ${CONTEXT_RECETTE_DB_ENV:?root-only DB env file required}
+    environment:
+      POSTGRES_USER: context_recette
+      POSTGRES_DB: techassist_context_recette
+    volumes:
+      - context-recipe-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U context_recette -d techassist_context_recette"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    networks: [dbnet]
+    mem_limit: 768m
+    cpus: 1
+  context-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.context-recette
+    env_file:
+      - ${CONTEXT_RECETTE_API_ENV:?root-only API env file required}
+    environment:
+      NODE_ENV: production
+      CONTEXT_RECETTE_MODE: "1"
+    depends_on:
+      context-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18797:4000"
+    networks: [dbnet, egress]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    mem_limit: 768m
+    cpus: 1
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  context-recipe-data:
+networks:
+  dbnet:
+    internal: true
+  egress:
