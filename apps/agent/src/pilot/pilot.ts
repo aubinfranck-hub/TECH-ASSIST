@@ -3,7 +3,7 @@
  * puis l'encadre à l'écran ou l'exécute. Tout est écrit, sans voix.
  */
 import type { CommandRunner, ConversationUi } from '../types.js';
-import { actScript, highlightScript, keyScript, openScript, readScreen, scrollScript, type ScreenElement, type Snapshot } from './screen.js';
+import { actScript, captureScript, highlightScript, keyScript, openScript, readScreen, scrollScript, type ScreenElement, type Snapshot } from './screen.js';
 
 export type PilotMode = 'show' | 'do';
 
@@ -18,7 +18,7 @@ export interface PilotStep {
 }
 
 export interface PilotPlanner {
-  next(request: { goal: string; window: string; elements: { id: number; type: string; name: string }[]; done: string[] }): Promise<PilotStep | null>;
+  next(request: { goal: string; window: string; elements: { id: number; type: string; name: string }[]; done: string[]; image?: string }): Promise<PilotStep | null>;
 }
 
 export class HttpPilotPlanner implements PilotPlanner {
@@ -78,8 +78,11 @@ export type PilotOutcome = 'done' | 'stopped' | 'failed';
 
 export async function runPilot(goal: string, mode: PilotMode, { runner, ui, planner }: PilotDeps): Promise<PilotOutcome> {
   const done: string[] = [];
+  const stopped = () => ui.wasHandedOff?.() || ui.stopRequested?.();
   for (let i = 0; i < MAX_PILOT_STEPS; i++) {
-    if (ui.wasHandedOff?.()) return 'stopped';
+    const correction = ui.takeCorrection?.();
+    if (correction) goal = `${goal.slice(0, 180)}. Précision du client : ${correction}`;
+    if (stopped()) return 'stopped';
     const screen = await readScreen(runner);
     if (!screen) {
       ui.info("Je n'arrive pas à lire la fenêtre ouverte.");
@@ -89,12 +92,19 @@ export async function runPilot(goal: string, mode: PilotMode, { runner, ui, plan
       ui.info("La fenêtre affichée touche à de l'argent, à des mots de passe ou au système : je n'y vais pas. Fermez-la ou réduisez-la, puis redemandez-moi.");
       return 'stopped';
     }
-    const step = await planner.next({ goal: mask(goal).slice(0, 300), window: mask(screen.title).slice(0, 120), elements: describeElements(screen), done: done.slice(-20) });
+    // Pas de capture d'une messagerie : on ne photographie pas le courrier du client.
+    let image: string | undefined;
+    if (screen.hwnd && !MAIL_PROCESS.test(screen.process)) {
+      const shot = await runner.runPowerShell(captureScript(screen.hwnd), { timeoutMs: 30_000 }).catch(() => null);
+      const data = shot?.exitCode === 0 ? shot.stdout.trim() : '';
+      if (data.startsWith('/9j/') && data.length <= 800_000) image = data;
+    }
+    const step = await planner.next({ goal: mask(goal).slice(0, 300), window: mask(screen.title).slice(0, 120), elements: describeElements(screen), done: done.slice(-20), ...(image ? { image } : {}) });
     if (!step) {
       ui.info("L'assistant en ligne ne répond pas.");
       return 'failed';
     }
-    if (ui.wasHandedOff?.()) return 'stopped';
+    if (stopped()) return 'stopped';
     ui.info(step.say);
     if (step.action === 'done' || step.action === 'answer') return 'done';
     if (step.action === 'giveup') return 'failed';

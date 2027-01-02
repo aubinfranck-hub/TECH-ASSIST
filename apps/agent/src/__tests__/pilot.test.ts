@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { converse } from '../conversation.js';
+import { BAR_SCRIPT, BarUi } from '../pilot/bar.js';
 import { describeElements, isForbidden, runPilot, type PilotPlanner, type PilotStep } from '../pilot/pilot.js';
 import { actScript, highlightScript, keyScript, openScript, scrollScript, SNAPSHOT_SCRIPT, type ScreenElement } from '../pilot/screen.js';
 import type { CommandRunner } from '../types.js';
@@ -46,7 +47,7 @@ describe('pilote d’écran', () => {
     const { r, scripts } = runner({ elements: [element('Supprimer le compte')] });
     const ui = new ScriptedConversation({ picks: [1] });
     expect(await runPilot('compte', 'do', { runner: r, ui, planner: planner(click) })).toBe('stopped');
-    expect(scripts.filter((s) => s !== SNAPSHOT_SCRIPT)).toEqual([]);
+    expect(scripts.some((s) => s.includes('InvokePattern') || s.includes('TaOverlay'))).toBe(false);
   });
 
   it('n’entre ni dans une banque ni dans une ligne de commande', async () => {
@@ -91,5 +92,34 @@ describe('pilote d’écran', () => {
     const ui = new ScriptedConversation({ asks: ['comment changer le fond d’écran', 'non merci'], picks: [0] });
     await converse({ runner: r, ui, reporter: new Recorder(), pilot: planner(click, done) });
     expect(scripts.some((s) => s.includes('TaOverlay'))).toBe(true);
+  });
+});
+
+describe('barre flottante', () => {
+  function fake() {
+    const sent: { type: string }[] = [];
+    let line: (l: string) => void = () => undefined;
+    const ui = new BarUi({ send: (l) => sent.push(JSON.parse(l)), onLine: (f) => (line = f), onExit: () => undefined, close: () => undefined });
+    const receive = (m: object) => line(JSON.stringify(m));
+    return { ui, sent, receive };
+  }
+  const text = (t: string) => ({ type: 'text', data: Buffer.from(t).toString('base64') });
+
+  it('reçoit la demande, une précision en cours de route et le bouton Stop', async () => {
+    const { ui, receive } = fake();
+    const asked = ui.ask('Que puis-je faire ?');
+    receive(text('mon écran est sombre'));
+    expect(await asked).toBe('mon écran est sombre');
+    receive(text('le portable, pas l’écran externe'));
+    expect(ui.takeCorrection()).toContain('portable');
+    expect(ui.takeCorrection()).toBeNull();
+    const pick = ui.choose('Continuer ?', ['Oui']);
+    receive({ type: 'stop' });
+    expect(await pick).toBeNull();
+    expect(ui.stopRequested()).toBe(true);
+  });
+
+  it('le script tient sur une ligne de commande Windows', () => {
+    expect(Buffer.from(BAR_SCRIPT, 'utf16le').toString('base64').length).toBeLessThan(31_000);
   });
 });

@@ -52,6 +52,7 @@ export function createApp() {
   // Seule la route de chat accepte une capture d'écran jointe (réduite par l'agent, 800 000 caractères au plus en base64).
   app.use('/api/app/sessions/:id/chat', express.json({ limit: '1mb' }));
   app.use('/api/sessions/:id/chat', express.json({ limit: '1mb' }));
+  app.use('/api/app/sessions/:id/pilot', express.json({ limit: '1mb' }));
   // Corps brut conservé : la signature du prestataire de paiement se vérifie sur les octets exacts reçus.
   app.use(express.json({ limit: '200kb', verify: (req, _res, buf) => { (req as unknown as { rawBody?: Buffer }).rawBody = buf; } }));
 

@@ -126,6 +126,10 @@ export interface ConversationUi extends Ui {
   choose(question: string, options: string[]): Promise<number | null>;
   /** Le client a demandé un technicien depuis l'interface (bouton dédié). */
   wasHandedOff?(): boolean;
+  /** Bouton « Stop » de la barre flottante. */
+  stopRequested?(): boolean;
+  /** Précision écrite par le client pendant que l'agent travaille ; rendue une seule fois. */
+  takeCorrection?(): string | null;
   /** Étape de la fenêtre du client (1 coordonnées, 2 demande, 3 intervention, 4 terminé) ; ignorée par les autres interfaces. */
   progress?(step: 1 | 2 | 3 | 4): void;
   /** Message d'un technicien (affiché à part, avec son prénom) ; à défaut, l'agent l'affiche comme un message ordinaire. */

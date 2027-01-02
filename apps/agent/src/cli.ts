@@ -14,6 +14,7 @@ import { relayWithTechnician } from './humanRelay.js';
 import { HttpRemote, revokeShare, shareScreen } from './remoteAccess.js';
 import { makeSpeaker } from './speech.js';
 import { isAdmin, launchElevated, relaunchAsAdminIfNeeded } from './elevate.js';
+import { BarUi } from './pilot/bar.js';
 import { HttpPilotPlanner, type PilotPlanner } from './pilot/pilot.js';
 import { PowerShellRunner } from './powershell.js';
 import { repairMyPc } from './repairPc.js';
@@ -229,8 +230,12 @@ async function main() {
   const progressTarget = relayTarget();
   const progress = progressTarget ? new ProgressSync(apiBase ?? DEFAULT_API_BASE, progressTarget.token, progressTarget.sessionId) : null;
   if (progress) chat.onTasks = (snapshot) => progress.update(snapshot);
-  const result = await converse({ runner, ui: chat, reporter: conversationReporter, assistant: conversationAssistant, knowledge: conversationKnowledge, pilot: conversationPilot, machine, company: companyDeps, scope: conversationScope, autonomous: true, isAdmin: isAdmin(), requestAdmin: () => launchElevated(process.argv) });
+  // --barre : la conversation passe dans la barre flottante (la page du navigateur ne sert qu'à la connexion).
+  const bar = flag('barre') ? new BarUi() : null;
+  if (bar) chat.info('La suite se passe dans la barre Tech Assist, en haut de votre écran.');
+  const result = await converse({ runner, ui: bar ?? chat, reporter: conversationReporter, assistant: conversationAssistant, knowledge: conversationKnowledge, pilot: conversationPilot, machine, company: companyDeps, scope: conversationScope, autonomous: true, isAdmin: isAdmin(), requestAdmin: () => launchElevated(process.argv) });
   if (watcher) clearInterval(watcher);
+  bar?.close();
   if (result.handedOver && !result.relaunched) {
     const recorded = !result.escalationFailed && (buttonHandoff ? await buttonHandoff : true);
     const target = relayTarget();

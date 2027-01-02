@@ -21,6 +21,8 @@ export class ProviderError extends Error {
 }
 
 export interface ProviderRequest {
+  /** Capture JPEG en base64 (Gemini et Claude seulement ; DeepSeek ne lit pas les images). */
+  image?: string;
   system: string;
   user: string;
   timeoutMs?: number;
@@ -116,7 +118,7 @@ export async function callProvider(provider: ProviderName, req: ProviderRequest,
         signal: controller.signal,
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: req.system }] },
-          contents: [{ role: 'user', parts: [{ text: req.user }] }],
+          contents: [{ role: 'user', parts: [...(req.image ? [{ inlineData: { mimeType: 'image/jpeg', data: req.image } }] : []), { text: req.user }] }],
           generationConfig: { temperature: 0.2, maxOutputTokens: MAX_OUTPUT_TOKENS, responseMimeType: 'application/json' },
         }),
       });
@@ -130,7 +132,7 @@ export async function callProvider(provider: ProviderName, req: ProviderRequest,
           max_tokens: MAX_OUTPUT_TOKENS,
           temperature: 0.2,
           system: req.system,
-          messages: [{ role: 'user', content: req.user }],
+          messages: [{ role: 'user', content: req.image ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: req.image } }, { type: 'text', text: req.user }] : req.user }],
         }),
       });
     }

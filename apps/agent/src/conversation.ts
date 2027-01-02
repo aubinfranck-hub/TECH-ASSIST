@@ -373,7 +373,7 @@ export async function converse(deps: ConversationDeps): Promise<ConversationResu
     const canAct = deps.scope !== 'diagnostic';
     const options = ['Montrez-moi sur mon écran', ...(canAct ? ['Faites-le pour moi'] : []), 'Répondez-moi sans regarder l’écran'];
     const pick = await ui.choose(
-      "Comment voulez-vous que je vous aide ? (Pour vous montrer ou le faire, le nom des boutons et des éléments de la fenêtre ouverte est envoyé à notre assistant en ligne : ni capture, ni mot de passe.)",
+      "Comment voulez-vous que je vous aide ? (Pour vous montrer ou le faire, le nom des boutons et des éléments de la fenêtre ouverte et une image de cette fenêtre sont envoyés à notre assistant en ligne ; rien n’est conservé. Fermez d’abord ce qui est confidentiel.)",
       options,
     );
     if (pick === null) return true;

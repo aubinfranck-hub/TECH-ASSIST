@@ -126,7 +126,15 @@ $x=${x};$y=${y};$w=${w};$h=${h}
 function New-Layer($bx,$by,$bw,$bh,$color){$f=New-Object TaOverlay;$f.FormBorderStyle='None';$f.StartPosition='Manual';$f.TopMost=$true;$f.ShowInTaskbar=$false
  $f.BackColor=$color;$f.Bounds=New-Object Drawing.Rectangle($bx,$by,$bw,$bh);return $f}
 $red=[Drawing.Color]::FromArgb(230,40,40)
-$layers=@((New-Layer ($x-6) ($y-6) ($w+12) 6 $red),(New-Layer ($x-6) ($y+$h) ($w+12) 6 $red),(New-Layer ($x-6) $y 6 $h $red),(New-Layer ($x+$w) $y 6 $h $red))
+# Cercle autour du bouton et flèche qui le désigne.
+$pw=[int]($w*1.5)+40;$ph=[int]($h*1.5)+40
+$ring=New-Layer ($x+[int]($w/2)-[int]($pw/2)) ($y+[int]($h/2)-[int]($ph/2)) $pw $ph ([Drawing.Color]::Magenta)
+$ring.TransparencyKey=[Drawing.Color]::Magenta
+$ring.Add_Paint({param($s,$e)
+ $pen=New-Object Drawing.Pen($red,5);$e.Graphics.DrawEllipse($pen,4,4,$s.Width-9,$s.Height-9)
+ $pen.Width=7;$pen.EndCap=[Drawing.Drawing2D.LineCap]::ArrowAnchor
+ $e.Graphics.DrawLine($pen,$s.Width-2,$s.Height-2,[int]($s.Width*0.82),[int]($s.Height*0.82));$pen.Dispose()})
+$layers=@($ring)
 $screen=[Windows.Forms.Screen]::FromPoint((New-Object Drawing.Point($x,$y))).WorkingArea
 $bx=[Math]::Max($screen.Left,[Math]::Min($x,$screen.Right-430));$by=$y+$h+14
 if($by+110 -gt $screen.Bottom){$by=$y-124}
@@ -173,6 +181,23 @@ Add-Type -AssemblyName System.Windows.Forms
 [void][TaWin]::SetForegroundWindow([IntPtr]${int(hwnd)});Start-Sleep -Milliseconds 300
 [System.Windows.Forms.SendKeys]::SendWait('${KEYS[key]}')
 'OK'
+`;
+}
+
+/** Image de la seule fenêtre pilotée, réduite à 1280 px, champs jamais enregistrés sur le disque. */
+export function captureScript(hwnd: number): string {
+  return `${HEADER}
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+$h=[IntPtr]${int(hwnd)}
+[void][TaWin]::SetForegroundWindow($h);Start-Sleep -Milliseconds 300
+$r=$AE::FromHandle($h).Current.BoundingRectangle
+$area=[Drawing.Rectangle]::Intersect((New-Object Drawing.Rectangle([int]$r.X,[int]$r.Y,[int]$r.Width,[int]$r.Height)),[Windows.Forms.SystemInformation]::VirtualScreen)
+if($area.Width -lt 50 -or $area.Height -lt 50){'';exit}
+$bm=New-Object Drawing.Bitmap($area.Width,$area.Height);$g=[Drawing.Graphics]::FromImage($bm)
+$g.CopyFromScreen($area.Location,[Drawing.Point]::Empty,$area.Size);$g.Dispose()
+if($bm.Width -gt 1280){$small=New-Object Drawing.Bitmap($bm,1280,[int]($bm.Height*1280/$bm.Width));$bm.Dispose();$bm=$small}
+$ms=New-Object IO.MemoryStream;$bm.Save($ms,[Drawing.Imaging.ImageFormat]::Jpeg);$bm.Dispose()
+[Convert]::ToBase64String($ms.ToArray())
 `;
 }
 

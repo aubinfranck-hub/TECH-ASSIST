@@ -44,6 +44,8 @@ export function withStandingConsent(ui: ConversationUi): ConversationUi {
     },
   };
   if (ui.wasHandedOff) wrapped.wasHandedOff = () => ui.wasHandedOff!();
+  if (ui.stopRequested) wrapped.stopRequested = () => ui.stopRequested!();
+  if (ui.takeCorrection) wrapped.takeCorrection = () => ui.takeCorrection!();
   if (ui.takeAttachment) wrapped.takeAttachment = () => ui.takeAttachment!();
   if (ui.progress) wrapped.progress = (step) => ui.progress!(step);
   if (ui.tasks) wrapped.tasks = ui.tasks;
