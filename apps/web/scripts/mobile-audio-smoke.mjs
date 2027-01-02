@@ -73,6 +73,8 @@ try{
   await mkdir('site-captures',{recursive:true});
   await page.getByRole('button',{name:'Envoyer',exact:true}).scrollIntoViewIfNeeded();
   await page.screenshot({path:'site-captures/techassist-audio-mobile.png',fullPage:true,animations:'disabled'});
+  await microphone.scrollIntoViewIfNeeded();
+  await page.screenshot({path:'site-captures/techassist-audio-viewport.png',animations:'disabled'});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.getByRole('button',{name:'Envoyer',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('input[aria-label="Votre message"]').value==='');
