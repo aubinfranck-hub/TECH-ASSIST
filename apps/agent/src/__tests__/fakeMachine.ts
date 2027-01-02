@@ -6,6 +6,8 @@ export interface MachineState {
   volume: number | null;
   muted: boolean | null;
   admin: boolean | null;
+  audioRead?: boolean;
+  renderRead?: boolean;
 }
 
 export const SPEAKER_GUID = '{3a1c52f4-0b7e-4e1d-9b5e-6f2d8c1a7e90}';
@@ -23,6 +25,7 @@ export function healthyState(): MachineState {
       { name: 'AudioEndpointBuilder', status: 'Running' },
     ],
     endpoints: [{ flow: 'Render', guid: SPEAKER_GUID, state: 1, name: 'Haut-parleurs (Realtek)' }],
+    audioRead: true,
     volume: 0.67,
     muted: false,
     admin: true,
