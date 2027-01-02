@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MICROPHONE_CS } from './visualMicrophoneCore.js';
 import { startVisualBridge } from './visualBridge.js';
@@ -8,11 +8,26 @@ import { LOCAL_OVERLAY_UI } from './visualLocalOverlay.js';
 import { EXCEL_FILTER_UI } from './excelFilterLocal.js';
 import { MICROPHONE_UI } from './visualMicrophoneUi.js';
 
-export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke,[switch]$InitialMicrophone,[switch]$MockScreen,[switch]$DemoFixture,[string]$ExcelFilterRequest='')\n$ErrorActionPreference='Stop'\n$source=@'\n" + MICROPHONE_CS + "\n'@\nAdd-Type -TypeDefinition $source -ErrorAction Stop\n" + LOCAL_OVERLAY_UI + '\n' + EXCEL_FILTER_UI + '\n' + MICROPHONE_UI;
+export const VISUAL_MICROPHONE_SCRIPT = "param([switch]$Smoke,[switch]$InitialMicrophone,[switch]$MockScreen,[switch]$DemoFixture,[string]$ExcelFilterRequest='',[switch]$ExcelRecetteConnected)\n$ErrorActionPreference='Stop'\n$source=@'\n" + MICROPHONE_CS + "\n'@\nAdd-Type -TypeDefinition $source -ErrorAction Stop\n" + LOCAL_OVERLAY_UI + '\n' + EXCEL_FILTER_UI + '\n' + MICROPHONE_UI;
 
-export async function runVisualMicrophone(smoke = false, initialMicrophone = false, mockScreen = false, demoFixture = false, excelFilterRequest?:string): Promise<number> {
+export async function runVisualMicrophone(smoke = false, initialMicrophone = false, mockScreen = false, demoFixture = false, excelFilterRequest?:string, excelRecetteConnected=false): Promise<number> {
   const mock = !excelFilterRequest && !demoFixture && smoke && mockScreen;
-  const bridge = !excelFilterRequest && !demoFixture && (!smoke || mock) ? await startVisualBridge(mock ? {token:()=> 'mock-account',fetchImpl:async(_url,init)=>{
+  let recipeOptions:Parameters<typeof startVisualBridge>[0]|undefined;
+  if(excelRecetteConnected){
+    if(excelFilterRequest!=='Filtrer la colonne A sur « Sérum »'||smoke||demoFixture)throw Error('Recette Excel invalide.');
+    const base='http://127.0.0.1:18798';
+    const health=await fetch(base+'/health',{redirect:'error',signal:AbortSignal.timeout(5000)});
+    const state=await health.json();
+    if(!health.ok||state.ready!==true||state.recette!==true||state.excel!==true||state.mode!=='deepseek'||state.mock!==false||![1,2].includes(state.remaining))throw Error('Recette DeepSeek non activée ou quota épuisé.');
+    const token=(await readFile(join(process.env.APPDATA||homedir(),'TechAssist','excel-recette.token'),'utf8')).trim();
+    if(!/^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$/.test(token)||token.length>2048)throw Error('Jeton recette invalide.');
+    recipeOptions={token:()=>token,fetchImpl:async(url,init)=>{
+      const path=new URL(String(url)).pathname;
+      if(path!=='/api/app/visual/context/status'&&path!=='/api/app/visual/excel-filter')throw Error('Route recette interdite.');
+      return fetch(base+path,init);
+    }};
+  }
+  const bridge = recipeOptions ? await startVisualBridge(recipeOptions) : !excelFilterRequest && !demoFixture && (!smoke || mock) ? await startVisualBridge(mock ? {token:()=> 'mock-account',fetchImpl:async(_url,init)=>{
     if(String(_url).endsWith('/visual/context/status'))return Response.json({available:true,excelFilterAvailable:true});
     const b=JSON.parse(String(init?.body));
     if(String(_url).endsWith('/visual/context')){
@@ -33,7 +48,7 @@ export async function runVisualMicrophone(smoke = false, initialMicrophone = fal
     if(bridge){env.TECHASSIST_VISUAL_URL=bridge.url;env.TECHASSIST_CONTEXT_URL=bridge.contextUrl;env.TECHASSIST_CONTEXT_STATUS_URL=bridge.contextStatusUrl;env.TECHASSIST_EXCEL_FILTER_URL=bridge.excelFilterUrl;env.TECHASSIST_VISUAL_SECRET=bridge.secret;}
     await writeFile(file, '\ufeff' + VISUAL_MICROPHONE_SCRIPT, { encoding: 'utf8', flag: 'wx' });
     return await new Promise<number>((resolve, reject) => {
-      const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Normal', '-File', file, ...(smoke ? ['-Smoke'] : []), ...(initialMicrophone ? ['-InitialMicrophone'] : []), ...(mock ? ['-MockScreen'] : []), ...(demoFixture ? ['-DemoFixture'] : []), ...(excelFilterRequest ? ['-ExcelFilterRequest',excelFilterRequest] : [])], {
+      const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Normal', '-File', file, ...(smoke ? ['-Smoke'] : []), ...(initialMicrophone ? ['-InitialMicrophone'] : []), ...(mock ? ['-MockScreen'] : []), ...(demoFixture ? ['-DemoFixture'] : []), ...(excelFilterRequest ? ['-ExcelFilterRequest',excelFilterRequest] : []), ...(excelRecetteConnected ? ['-ExcelRecetteConnected'] : [])], {
         // Do not set SW_HIDE for the native interactive window.
         env, windowsHide: false, stdio: ['ignore', 'inherit', 'inherit'],
       });
