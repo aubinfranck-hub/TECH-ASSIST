@@ -112,3 +112,8 @@ catalogue détaillé et les limites connues.
 Les points laissés en suspens dans le code sont balisés
 `// TA[DECIDER][...]` ou `// TA[MANQUANT][...]`, suivant la convention du
 cahier des charges.
+
+
+## Publication contrôlée de l'agent Windows
+
+Les PR et push sur `main` construisent uniquement des artefacts privés. `agent-latest` (mise à jour globale) est publié exclusivement par un lancement manuel du workflow **Agent Windows (.exe)** sur `main`, avec `publish=true`, après vérification du backend et validation explicite. Les versions et SHA-256 sont contrôlées avant publication ; un retour arrière doit être reconstruit avec une version strictement supérieure. Voir [plan de déploiement et retour arrière](docs/publication-techassist-20270102.md).
