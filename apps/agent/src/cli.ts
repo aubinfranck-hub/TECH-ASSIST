@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { runVisualMicrophone } from './visualMicrophone.js';
 import { hostname } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { runSkill } from './agent.js';
@@ -69,6 +70,12 @@ async function main() {
   if (process.platform !== 'win32') {
     console.error("Cet agent fonctionne uniquement sous Windows pour l'instant.");
     process.exit(2);
+  }
+
+  // Recette visuelle isolée : avant mise à jour, raccourcis, droits admin, réseau et compte.
+  if (flag('visual-microphone')) {
+    process.exitCode = await runVisualMicrophone(flag('visual-smoke'));
+    return;
   }
 
   // Mise à jour automatique : avant tout le reste, jamais bloquante (sans Internet ou sans droits, on continue avec cette version).
