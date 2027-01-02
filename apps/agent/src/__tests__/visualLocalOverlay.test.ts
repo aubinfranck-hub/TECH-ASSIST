@@ -42,4 +42,15 @@ describe('local UIA guide boundaries',()=>{
   expect(LOCAL_OVERLAY_UI).toContain('Arrêter le repère');
   expect(LOCAL_OVERLAY_UI).toContain('Escape()');
  });
+ it('limits connected guidance to one reviewed window and opaque selected controls',()=>{
+  expect(LOCAL_OVERLAY_UI).toContain('IsPasswordProperty');
+  expect(LOCAL_OVERLAY_UI).toContain('Windows.Forms.CheckedListBox');
+  expect(LOCAL_OVERLAY_UI).toContain('$payload.controls=$selected');
+  expect(LOCAL_OVERLAY_UI).toContain('$handler.UseProxy=$false');
+  expect(LOCAL_OVERLAY_UI).toContain('$handler.AllowAutoRedirect=$false');
+  expect(LOCAL_OVERLAY_UI).toContain('$cancel.Cancel()');
+  expect(LOCAL_OVERLAY_UI).toContain('Réévaluation demandée.');
+  expect(LOCAL_OVERLAY_UI).toContain('VISUAL_AI_CONTEXT_REEVALUATION_OK');
+ });
+
 });
