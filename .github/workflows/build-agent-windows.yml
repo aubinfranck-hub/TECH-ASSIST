@@ -1,7 +1,7 @@
 name: Agent Windows (.exe)
 
-# Se déclenche quand le code de l'agent change sur la branche de production, ou à la main.
-# Le fichier est publié dans la release fixe « agent-latest » : le lien de téléchargement ne change jamais.
+# PR et push main fabriquent uniquement un artefact privé. La release agent-latest
+# (mise à jour globale des clients) exige un dispatch MAIN avec consentement explicite.
 on:
   push:
     branches: [main]
@@ -9,9 +9,15 @@ on:
   pull_request:
     paths: ['apps/agent/**', '.github/workflows/build-agent-windows.yml']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publier agent-latest (mise à jour globale) après vérification backend'
+        type: boolean
+        required: true
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -85,8 +91,7 @@ jobs:
           fs.writeFileSync('latest.json',JSON.stringify({version:process.env.AGENT_VERSION,files:{'tech-assist-agent.exe':{sha256:h('tech-assist-agent.exe')},'tech-assist-agent-console.exe':{sha256:h('tech-assist-agent-console.exe')}}},null,2));
           "
           cat latest.json
-      - name: Artefact de recette PR (jamais la release de production)
-        if: github.event_name == 'pull_request'
+      - name: Artefact privé de chaque build (pas une publication)
         uses: actions/upload-artifact@v4
         with:
           name: agent-techassist-publication-recette
@@ -100,8 +105,23 @@ jobs:
             techassist-visual-disk.png
             techassist-visual-contextuel.png
           if-no-files-found: error
-      - name: Publier
-        if: github.event_name != 'pull_request'
+  publish:
+    # Défense en profondeur : ni PR, ni push main, ni dispatch sur une autre branche.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-techassist-publication-recette
+      - name: Vérifier le manifeste et les deux binaires
+        run: |
+          node -e "const fs=require('fs'),c=require('crypto');const m=JSON.parse(fs.readFileSync('latest.json','utf8'));if(!/^0\\.1\\.\\d+$/.test(m.version))throw Error('Version invalide');for(const n of ['tech-assist-agent.exe','tech-assist-agent-console.exe'])if(c.createHash('sha256').update(fs.readFileSync(n)).digest('hex')!==m.files[n]?.sha256)throw Error('Hash invalide');"
+      - name: Publication globale explicitement autorisée
+        # Le même garde est volontairement répété sur l'étape qui écrit la release.
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: agent-latest
