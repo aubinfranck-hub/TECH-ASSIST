@@ -16,6 +16,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: node scripts/verify-release-policy.mjs
       - run: npm ci
       - run: npm run build --workspace apps/web
       - name: Chromium isolated test dependency
