@@ -44,7 +44,10 @@ try {
     await page.getByText('Filtrer un tableau',{exact:true}).waitFor();
     const label=viewport.width===390?'mobile':'desktop';
     await page.screenshot({path:'site-captures/techassist-site-'+label+'.png',fullPage:true,animations:'disabled'});
+    await page.evaluate(()=>{document.documentElement.style.scrollBehavior='auto';window.scrollTo(0,0);});
+    await page.waitForFunction(()=>window.scrollY===0);
     await page.screenshot({path:'site-captures/techassist-hero-'+label+'.png',animations:'disabled'});
+    assert.equal(await page.getByRole('link',{name:'Accéder à mon assistance sur mobile'}).getAttribute('href'),'/session');
     if(viewport.width===390){
       await page.getByLabel('Menu',{exact:true}).click();
       await page.getByRole('navigation',{name:'Navigation mobile'}).getByRole('link',{name:'Applications',exact:true}).click();
