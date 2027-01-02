@@ -13,6 +13,11 @@ export async function runVisualMicrophone(smoke = false, initialMicrophone = fal
   const mock = !demoFixture && smoke && mockScreen;
   const bridge = !demoFixture && (!smoke || mock) ? await startVisualBridge(mock ? {token:()=> 'mock-account',fetchImpl:async(_url,init)=>{
     const b=JSON.parse(String(init?.body));
+    if(String(_url).endsWith('/visual/context')){
+      if(b.provider!=='deepseek'||b.consent!==true||b.reviewed!==true||b.image||b.title||!Array.isArray(b.controls))throw Error('mock context consent');
+      const target=b.controls.find((c:{label:string})=>c.label==='Étape 1 : Vérifier les commandes');
+      return Response.json(target?{kind:'target',targetId:target.id,text:'Commande visible, ouvrez-la vous-même.',confidence:'high'}:{kind:'clarify',targetId:null,text:'Quel contrôle souhaitez-vous examiner ?',confidence:'low'});
+    }
     if(b.consent!==true||b.reviewed!==true||!b.image||b.providers[0]!=='gemini') throw Error('mock consent');
     return Response.json({observations:['SIMULATION CI : formulaire TechAssist visible','Image carrée uniformément rouge, élément visible.'],steps:['Lire la consigne affichée.'],confidence:'medium',provider:'gemini',model:'mock',fallback:false});
   }} : {}) : undefined;
@@ -22,8 +27,8 @@ export async function runVisualMicrophone(smoke = false, initialMicrophone = fal
   try {
     const env={...process.env};
     for(const key of ['GEMINI_API_KEY','DEEPSEEK_API_KEY','TECH_ASSIST_TOKEN','JWT_SECRET','SESSION_SECRETS_KEY']) delete env[key];
-    delete env.TECHASSIST_VISUAL_URL; delete env.TECHASSIST_VISUAL_SECRET;
-    if(bridge){env.TECHASSIST_VISUAL_URL=bridge.url;env.TECHASSIST_VISUAL_SECRET=bridge.secret;}
+    delete env.TECHASSIST_VISUAL_URL; delete env.TECHASSIST_CONTEXT_URL; delete env.TECHASSIST_VISUAL_SECRET;
+    if(bridge){env.TECHASSIST_VISUAL_URL=bridge.url;env.TECHASSIST_CONTEXT_URL=bridge.contextUrl;env.TECHASSIST_VISUAL_SECRET=bridge.secret;}
     await writeFile(file, '\ufeff' + VISUAL_MICROPHONE_SCRIPT, { encoding: 'utf8', flag: 'wx' });
     return await new Promise<number>((resolve, reject) => {
       const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Normal', '-File', file, ...(smoke ? ['-Smoke'] : []), ...(initialMicrophone ? ['-InitialMicrophone'] : []), ...(mock ? ['-MockScreen'] : []), ...(demoFixture ? ['-DemoFixture'] : [])], {
