@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-labelledby="title">
-  <title id="title">TA — Tech Assist</title>
-  <rect x="4" y="4" width="112" height="112" rx="28" fill="#dc2626"/>
-  <text x="60" y="79" text-anchor="middle" fill="#fff" font-family="Arial,Helvetica,sans-serif" font-size="58" font-weight="900" letter-spacing="-5">TA</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-labelledby="title"><title id="title">TA — TechAssist</title><path d="M60 7 107 22v36c0 29-23 46-47 56C36 104 13 87 13 58V22z" fill="#cb2027"/><path d="M60 17 97 29v29c0 23-17 38-37 47-20-9-37-24-37-47V29z" fill="none" stroke="#fff" stroke-width="2" opacity=".88"/><path d="M35 40h30v7H54v30h-8V47H35z" fill="#fff"/><path d="m63 77 12-37h9l12 37h-8l-3-10H74l-3 10zm13-17h7l-3.5-12z" fill="#fff"/></svg>
